@@ -118,6 +118,65 @@ distance along the loop. Omit the repeated endpoint and avoid coincident points
 and exact U-turns. Keep sections small enough to clear tight bends and nearby
 segments. The sweep does not resolve self-intersections.
 
+### Optional shader channels
+
+Use `channels=` on just the parts that need extra data. The first use adds
+two UV sets to the whole mesh. Every other face, drawn before or after,
+gets `((0, 0), (0, 0))`. Omit `channels` everywhere to export only `UVMap`.
+Swatches, painted UVs, emission and skin weights work as usual.
+
+```python
+from agentart.geometry import MeshBuilder
+from agentart.materials import Surface
+from agentart.model import Model
+
+def build():
+    brass = Surface((196, 127, 52), .68, .44)
+    light = Surface((255, 155, 32), .02, .55)
+    mesh = MeshBuilder((brass, light))
+    mesh.stack([(0, .05), (.05, .05)], surface=brass)
+    mesh.stack([(.045, .04), (.15, .025), (.25, .001)], surface=light,
+               channels=lambda u, v: ((u, v), (v * v, 1)))
+    return Model.from_palette(mesh, emissive=(light,), diffuse_scale=.25)
+```
+
+The callback returns `((s, t), (x, y))`. Both pairs are linear float32
+data per **face corner**. Using UV sets keeps the values out of color
+conversion and material tinting. The engine assigns no meaning to x or y.
+
+| Slot | FBX layer | GLB attribute | Recipe values |
+| --- | --- | --- | --- |
+| 0 | `UVMap` | `TEXCOORD_0` | Existing atlas UVs for all textures |
+| 1 | `LocalUV` | `TEXCOORD_1` | `(s, t)`, finite within float32 range, including negative and tiled coordinates |
+| 2 | `Controls` | `TEXCOORD_2` | `(x, y)`, two independent values in [0, 1] |
+
+`loft`, `loft_profile`, `stack`, `sweep`, `bridge` and `solid` call the
+function with normalized **indices**. For N points per ring, `u = i / N`.
+For M rings, `v = j / (M - 1)`, or `j / M` on a closed path. A bridge has
+two rings. These parameters follow input order even on unevenly spaced
+sections. Remap them in the callback for other spacing.
+
+The first point on each ring is sampled at both U=0 and U=1. Closed paths
+also sample the first ring at V=0 and V=1. These cuts share construction
+vertices and skin weights. Match control values across a cut when continuity
+matters. Caps reuse their rim samples with U=0 at the first point. They
+have no separate planar unwrap. Mirroring reverses winding while keeping
+all three pairs attached to the same corners.
+
+For a custom face, pass one entry per vertex in drawing order to
+`face(points, surface, channels=...)` or `patch(points, uvs, channels=...)`.
+Different faces may give a shared vertex different values. Render vertices
+can split at those boundaries.
+
+```python
+mesh.face([a, b, c], light, channels=[((0, 0), (0, 1)), ((1, 0), (0, 1)), ((.5, 1), (1, 1))])
+```
+
+The [luminous plume](examples/luminous_plume.py) uses X for flex and Y for
+a region mask. At the middle ring, V is .5, flex is .25 and the tip bone
+weight is 1. The shader receives interpolated samples between rings. The
+preview shows the textured bind pose without applying displacement.
+
 ### Palette shading
 
 `Model.from_palette(mesh, size=(64, 256), emissive=(), diffuse_scale=0)`
@@ -158,6 +217,11 @@ Non-manifold counts include boundary edges. Open surfaces and UVs outside
 the atlas are warnings. Check `report["errors"]` before using the model.
 Mount matrices use mesh space and socket matrices are relative to bone
 heads. Inspection leaves the construction mesh available for export.
+
+`channels` reports `enabled` and UV layer `order`. When enabled, `LocalUV`
+and `Controls` each report corner counts, invalid counts and component
+minima and maxima. Missing or misplaced layers, non-finite values and
+out-of-range controls are errors. Only `uv` checks atlas bounds on `UVMap`.
 
 Each entry in `materials.textures` includes `width`, `height` and `sha256`.
 The digest covers the source RGBA8 bytes in bottom-up row order, including
@@ -229,6 +293,13 @@ Rigged models produce static bind-pose snapshots. Source bones and sockets
 remain in the report. The GLB omits the skeleton, weights and bone sockets.
 See `warnings` and `export.bind_pose_snapshot`.
 
+The snapshot retains [shader channels](#optional-shader-channels) as
+float32 `VEC2` accessors. Read by slot. Raw glTF stores **every** pair
+as `(a, 1 - b)`, including the second control. Thus an unused pair is
+`(0, 1)` in the file. Undo this once if reading raw data. Blender's importer
+already reverses it and may rename the sets. Allow float32 rounding in
+the subtraction, especially for small values of b.
+
 The version 2 output report lists relative filenames under `artifacts`.
 Only use entries from the successful run. `export` records the GLB byte
 size, embedded image count, selected variant, triangle count and render
@@ -241,3 +312,11 @@ Pass the destination FBX path in an existing directory and the model to
 [export_fbx](src/agentart/export.py). It returns the FBX and sibling PNG
 paths. Each export needs an empty scene and consumes the construction
 mesh. Call `mesh.free()` when discarding a mesh without exporting.
+
+FBX keeps the [three slots](#optional-shader-channels) in order when
+enabled, with recipe values unchanged. Its indexed polygon-corner UVs
+store doubles sourced from float32. Preserve UV seams when building
+render vertices. Read slots 1 and 2 as linear pairs in the shader.
+Keep the importer from regenerating lightmap UVs over them, stripping
+unused sets or merging corners by position alone. Check any importer
+compression against the precision your controls need.

@@ -15,8 +15,13 @@ $first, $second = 'First', 'Second' | ForEach-Object {
 foreach ($output in $first, $second) {
     & $launcher -BlenderPath $BlenderPath -Script $test -ScriptArgs $output
 }
-foreach ($name in 'Post', 'Hinge', 'Arm', 'Pulley') {
-    foreach ($suffix in '.fbx', 'BaseColor.png', 'MetallicSmoothness.png') {
+# Compare the standalone FBX against the same recipe exported after preview and GLB.
+& $launcher -BlenderPath $BlenderPath -Script (Join-Path $PSScriptRoot '../examples/luminous_plume.py') -ScriptArgs $first
+& $launcher -BlenderPath $BlenderPath -Script (Join-Path $PSScriptRoot '../tests/test_channels.py') -ScriptArgs $second
+foreach ($name in 'Post', 'Hinge', 'Arm', 'Pulley', 'LuminousPlume') {
+    $suffixes = '.fbx', 'BaseColor.png', 'MetallicSmoothness.png'
+    if ($name -eq 'LuminousPlume') { $suffixes += 'Emission.png' }
+    foreach ($suffix in $suffixes) {
         $file = $name + $suffix
         $a = Get-FileHash -LiteralPath (Join-Path $first $file)
         $b = Get-FileHash -LiteralPath (Join-Path $second $file)

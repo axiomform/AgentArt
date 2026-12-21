@@ -23,6 +23,7 @@ for build, bones in ((post, 0), (hinge, 2), (arm, 23), (pulley, 1)):
     faces = len(mesh.faces)
     report = check(model)
     assert not report["errors"] and not report["warnings"], report
+    assert report["channels"] == {"enabled": False, "order": ["UVMap"]}
     assert report["rigging"]["bones"] == bones
     assert report["geometry"]["faces"] == faces
     # The pulley has seven capped solids and one annular rim (Euler characteristic zero).
@@ -65,5 +66,28 @@ assert not check(model)["uv"]["present"]
 points[0].co.x = float("nan")
 model.base_color = model.base_color[:, :, :3]
 assert len(check(model)["errors"]) == 3
+builder.free()
+
+builder = MeshBuilder(SWATCHES)
+builder.stack([(0, 2), (1, 1)], surface=SWATCHES[0], channels=lambda u, v: ((u * 4 - 2, -v), (v, .5)))
+model = Model.from_palette(builder)
+report = check(model)
+assert not report["errors"] and not report["warnings"] and report["uv"]["outside"] == 0
+assert report["channels"]["LocalUV"] == dict(corners=36, invalid=0, min=[-2, -1], max=[2, 0])
+layers = builder.bm.loops.layers.uv
+face, *_ = builder.bm.faces
+loop, *_ = face.loops
+loop[layers["LocalUV"]].uv.x = float("inf")
+loop[layers["Controls"]].uv.y = 1.01
+invalid = check(model)
+assert len(invalid["errors"]) == 2 and invalid["uv"]["non_finite"] == 0
+assert invalid["channels"]["LocalUV"]["invalid"] == invalid["channels"]["Controls"]["invalid"] == 1
+layers.remove(layers["LocalUV"])
+assert any("LocalUV" in error for error in check(model)["errors"])
+layers.new("LocalUV")
+assert any("order" in error for error in check(model)["errors"])
+layers.remove(layers["LocalUV"])
+layers.remove(layers["Controls"])
+assert check(model)["errors"]
 builder.free()
 print("Verified inspection, open surfaces and invalid geometry, textures and skinning.")

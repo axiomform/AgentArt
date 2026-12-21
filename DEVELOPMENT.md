@@ -64,7 +64,14 @@ pwsh -File scripts/verify.ps1
 [solids](tests/test_primitives.py) and [path construction](tests/test_paths.py).
 It compares FBX and PNG bytes from two separate Blender processes under
 `Build/Verification/`, including a rigged pulley built with local frames.
-It [round-trips the standalone examples](tests/test_examples.py) through GLB,
+The [shader channel tests](tests/test_channels.py) reimport a skinned
+plume and a mirrored sweep from FBX, checking corner data, seams, bone
+weights and atlas pixels. They rotate the imported tip bone to verify
+that the base stays fixed, then read raw GLB texture coordinates and
+check all three UV sets after import. The plume FBX and its three PNGs
+must match byte for byte with and without a preceding preview and GLB.
+
+The suite [round-trips the standalone examples](tests/test_examples.py) through GLB,
 checks the original lantern positions, face order, UVs and both sets of RGBA8 bytes,
 [checks diagnostics](tests/test_inspection.py), [renders a test model](tests/test_rendering.py)
 and [reads GLBs back](tests/test_glb.py) to check embedded pixels, triangle
@@ -92,6 +99,8 @@ write four views, a contact sheet, a diagnostic report and a textured GLB.
 ./scripts/agentart.ps1 preview examples/arcane_lantern.py -Size 896 -Glb -OutputDirectory Build/Examples/Lantern
 ./scripts/agentart.ps1 preview examples/watchtower.py -Size 896 -Glb -OutputDirectory Build/Examples/Watchtower
 ./scripts/agentart.ps1 preview examples/clockwork_beetle.py -Size 896 -Glb -OutputDirectory Build/Examples/Beetle
+./scripts/agentart.ps1 preview examples/luminous_plume.py -Size 512 -Glb -OutputDirectory Build/Examples/LuminousPlume
+./scripts/blender.ps1 -Script examples/luminous_plume.py -ScriptArgs Build/Examples/LuminousPlume
 ```
 
 - [Tidekeeper](examples/arcane_lantern.py) combines millimetre sections,
@@ -103,6 +112,11 @@ write four views, a contact sheet, a diagnostic report and a textured GLB.
 - [Verdigris](examples/clockwork_beetle.py) uses nested orientations for
   its gears, mirrored legs and shell sections. The `Winder` mount follows
   the yaw of the key.
+- [Luminous plume](examples/luminous_plume.py) joins a brass ferrule to a
+  curved, emissive loft. The last command writes `LuminousPlume.fbx` with
+  two bones plus sibling base color, metallic/smoothness and emission PNGs.
+  The preview command writes a static `Model.glb`. Both preserve the
+  [optional channels](API.md#optional-shader-channels).
 
 See the [modelling API](API.md#build-a-mesh) for units, profile conventions
 and the difference between an open end and a closed path.

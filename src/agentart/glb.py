@@ -7,12 +7,13 @@ import struct
 import bpy
 
 from .artifacts import staged_outputs
+from .channels import UV_NAMES
 from .geometry import BLENDER_AXES
 from .model import Model
 from .scene import model_scene
 
 
-def _statistics(path):
+def _statistics(path, channels):
     # Read just the JSON chunk. Hard normals and UV seams split render
     # vertices, so these counts must come from the exported accessors.
     with path.open("rb") as stream:
@@ -26,9 +27,18 @@ def _statistics(path):
     mesh, = document["meshes"]
     primitive, = mesh["primitives"]
     accessors = document["accessors"]
+    attributes = primitive["attributes"]
+    vertices = accessors[attributes["POSITION"]]["count"]
+    if channels:
+        for i, name in enumerate(UV_NAMES):
+            key = f"TEXCOORD_{i}"
+            if key not in attributes:
+                raise ValueError(f"Missing {key} ({name}) in '{path}'")
+            uv = accessors[attributes[key]]
+            if (uv["componentType"], uv["type"], uv["count"]) != (5126, "VEC2", vertices):
+                raise ValueError(f"Expected float32 pairs for {key} ({name}) in '{path}'")
     return dict(format="glb", bytes=length, embedded_textures=len(images),
-                vertices=accessors[primitive["attributes"]["POSITION"]]["count"],
-                triangles=accessors[primitive["indices"]]["count"] // 3)
+                vertices=vertices, triangles=accessors[primitive["indices"]]["count"] // 3)
 
 
 def write_glb(path, model, mesh, report, *, variant=None):
@@ -59,7 +69,7 @@ def write_glb(path, model, mesh, report, *, variant=None):
         finally:
             window.scene = previous
 
-    stats = _statistics(path)
+    stats = _statistics(path, report["channels"]["enabled"])
     if stats["triangles"] != report["geometry"]["triangles"]:
         raise ValueError(f"Triangle count changed during GLB export of '{report['name']}'")
     snapshot = model.mesh.skeleton is not None

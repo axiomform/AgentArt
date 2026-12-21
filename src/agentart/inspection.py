@@ -6,6 +6,7 @@ from math import isclose, isfinite
 
 import numpy as np
 
+from .channels import inspect_channels
 from .geometry import _triangulate
 from .model import Model
 
@@ -94,6 +95,7 @@ def inspected_mesh(model: Model):
     materials = dict(swatches=len(builder.swatches), textures=textures, emission=model.emission is not None,
                      variants=list(model.variants))
     report = dict(geometry=geometry, materials=materials, uv=_uv(original, errors, warnings),
+                  channels=inspect_channels(builder, errors),
                   rigging=_rig(builder, errors), errors=errors, warnings=warnings)
     points = np.array([tuple(v.co) for v in original.verts])
     if not original.faces:

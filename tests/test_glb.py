@@ -38,6 +38,7 @@ def _check_textures(path, model, variant):
     pbr = material["pbrMetallicRoughness"]
 
     def pixels(binding):
+        assert binding.get("texCoord", 0) == 0
         texture = doc["textures"][binding["index"]]
         image = doc["images"][texture["source"]]
         assert image["mimeType"] == "image/png" and "uri" not in image
@@ -74,8 +75,9 @@ def _corners(data):
     data.vertices.foreach_get("co", positions.ravel())
     indices = np.empty(len(data.loops), np.int32)
     data.loops.foreach_get("vertex_index", indices)
-    uv = np.empty((len(indices), 2), np.float32)
-    data.uv_layers.active.data.foreach_get("uv", uv.ravel())
+    uv = np.empty((len(data.uv_layers), len(indices), 2), np.float32)
+    for layer, pairs in zip(data.uv_layers, uv, strict=True):
+        layer.data.foreach_get("uv", pairs.ravel())
     normals = np.empty((len(indices), 3), np.float32)
     data.corner_normals.foreach_get("vector", normals.ravel())
     return positions[indices], uv, normals
@@ -100,7 +102,7 @@ def check_round_trip(path, model, variant=None):
         assert np.allclose(objects[name].matrix_world, BLENDER_AXES @ pose @ BLENDER_AXES, atol=1e-5)
     actual, coords, directions = _corners(obj.data)
     assert np.allclose(actual, positions, atol=1e-6)
-    assert np.allclose(coords, uv, atol=1e-6)
+    assert coords.shape == uv.shape and np.allclose(coords, uv, atol=1e-6)
     assert np.allclose(directions, normals, atol=1e-4)
 
 

@@ -106,6 +106,32 @@ assert not report["warnings"] and not report["errors"], report
 assert len(mesh.bm.verts) == 24 and len(mesh.bm.faces) == 20
 mesh.free()
 
+# A malformed final seam sample must fail before the loft inserts any vertices.
+mesh = MeshBuilder(SWATCHES)
+for bad, clue in (
+    ((1, 2), "channels"), (((1, 2), (1,)), "channels"),
+    (((1e50, 0), (0, 0)), "LocalUV"), (((0, float("nan")), (0, 1)), "LocalUV"),
+    (((0, 0), (-.1, 0)), "Controls"), (((0, 0), (0, 1.1)), "Controls"),
+    (((0, 0), (True, 0)), "Controls"), (((0, 0), (float("inf"), 1)), "Controls"),
+):
+    rejects(mesh, lambda: mesh.stack([(0, 2), (1, 1)], surface=BRASS,
+                                     channels=lambda u, v: bad if u == v == 1 else ((u, v), (v, 0))), clue)
+base = mesh.ring([(1, 0, 0), (0, 0, 1), (-1, 0, 0)])
+rejects(mesh, lambda: mesh.face(base, BRASS, channels=[]), "3 corners")
+rejects(mesh, lambda: mesh.patch(base, [(0, 0)] * 3, channels=[((1, 0), (1, 0))] * 4), "3 corners")
+assert mesh.bm.loops.layers.uv.keys() == ["UVMap"]
+mesh.face(base, BRASS, channels=[((i, -i), (i / 2, .25)) for i in range(3)])
+top = mesh.ring([(1, 1, 0), (0, 1, 1), (-1, 1, 0)])
+mesh.bridge(base, top, BRASS, channels=lambda u, v: ((u, v), (v, .75)))
+mesh.face(top, IRON)
+first, side, *_, last = mesh.bm.faces
+local, controls = (mesh.bm.loops.layers.uv[name] for name in ("LocalUV", "Controls"))
+close([loop[local].uv for loop in first.loops], [(0, 0), (1, -1), (2, -2)])
+close([loop[controls].uv for loop in first.loops], [(0, .25), (.5, .25), (1, .25)])
+close([loop[local].uv for loop in side.loops], [(2/3, 0), (1, 0), (1, 1), (2/3, 1)])
+assert all(tuple(loop[layer].uv) == (0, 0) for loop in last.loops for layer in (local, controls))
+mesh.free()
+
 mesh = MeshBuilder(SWATCHES)
 start = section((0, 0, 0), (1, 1), rectangle())
 end = section((0, 1, 0), (1, 1), rectangle())

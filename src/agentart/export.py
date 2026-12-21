@@ -11,6 +11,7 @@ from io_scene_fbx import export_fbx_bin, fbx_utils
 from mathutils import Matrix
 import numpy as np
 
+from .channels import inspect_channels
 from .geometry import BLENDER_AXES, _triangulate
 from .model import Model
 
@@ -21,6 +22,10 @@ def export_fbx(path: Path, model: Model) -> tuple[Path, ...]:
         raise ValueError(f"Expected an .fbx path, got '{path}'")
     if bpy.context.scene.objects:
         raise RuntimeError(f"Expected an empty scene before exporting '{path}'")
+    errors = []
+    inspect_channels(model.mesh, errors)
+    if errors:
+        raise ValueError(", ".join(errors))
     textures = []
     for channel, pixels in model.texture_maps().items():
         texture = path.with_name(f"{path.stem}{channel}.png")

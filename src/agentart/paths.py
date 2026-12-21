@@ -48,7 +48,8 @@ def _transport(path, closed, reference):
 
 
 class Paths:
-    def sweep(self, path, profile, surface, *, radius=1, reference=None, closed=False, caps=None, skin=None):
+    def sweep(self, path, profile, surface, *, radius=1, reference=None, closed=False, caps=None,
+              skin=None, channels=None):
         """Carry an XY outline along a polyline. Omit the closing point on loops."""
         points = [Vector(point3(p, f"sweep path {i}")) for i, p in enumerate(path)]
         minimum = 3 if closed else 2
@@ -59,7 +60,7 @@ class Paths:
         rows = []
         for center, (x, y) in zip(points, _transport(points, closed, reference), strict=True):
             rows.append([center + (x * u + y * v) * radius for u, v in outline])
-        self.loft(rows, surface=surface, closed=closed, caps=caps, skin=skin)
+        self.loft(rows, surface=surface, closed=closed, caps=caps, skin=skin, channels=channels)
 
     def revolve(self, profile, surface, *, segments=32, phase=0, skin=None):
         """Spin a closed (radius, height) outline around Y. Use stack for capped axial solids."""

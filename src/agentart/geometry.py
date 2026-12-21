@@ -5,6 +5,7 @@ from math import cos, isclose, pi, sin, tau
 import bmesh
 from mathutils import Matrix, Vector
 
+from .channels import UV_NAMES, corners, grid
 from .materials import SWATCH_CENTER, Surface
 from .paths import Paths
 from .primitives import Primitives
@@ -94,31 +95,51 @@ class Frame(Primitives, Paths):
                 raise ValueError(f"{operation}: unknown swatch at index {i}: {value!r}")
         return result
 
-    def face(self, points, surface):
+    def face(self, points, surface, *, channels=None):
+        """Sample a swatch, with optional ((u, v), (x, y)) data per corner."""
+        self._swatch(points, surface, corners(channels, len(points)))
+
+    def _swatch(self, points, surface, data):
         # Keep each polygon well inside its swatch, including at lower mip levels.
         count = len(self.swatches)
         center = (self.swatches.index(surface) + 0.5) / count
+        angles = (2 * pi * i / len(points) for i in range(len(points)))
+        uvs = [(SWATCH_CENTER + 0.06 * cos(a), center + 0.25 / count * sin(a)) for a in angles]
+        self._polygon(points, uvs, data)
+
+    def patch(self, points, uvs, *, channels=None):
+        """Supply the atlas UVs and optional shader data in the same vertex order."""
+        points, uvs = list(points), list(uvs)
+        if len(points) != len(uvs):
+            raise ValueError("patch: expected one UV per corner")
+        self._polygon(points, uvs, corners(channels, len(points)))
+
+    def _polygon(self, points, uvs, data):
+        builder = self._builder
+        if data and builder._channel_layers is None:
+            # BMesh zero-initializes these layers on existing and future faces.
+            builder._channel_layers = tuple(builder.bm.loops.layers.uv.new(name) for name in UV_NAMES[1:])
         if self._transform.reflected:
             points = list(reversed(points))
-        polygon = self._builder.bm.faces.new(points)
+        polygon = builder.bm.faces.new(points)
         for i, loop in enumerate(polygon.loops):
             index = len(points) - 1 - i if self._transform.reflected else i
-            angle = 2 * pi * index / len(points)
-            loop[self._builder.uv].uv = (SWATCH_CENTER + 0.06 * cos(angle), center + 0.25 / count * sin(angle))
+            loop[builder.uv].uv = uvs[index]
+            if data:
+                local, controls = builder._channel_layers
+                loop[local].uv, loop[controls].uv = data[index]
 
-    def patch(self, points, uvs):
-        pairs = list(zip(points, uvs, strict=True))
-        if self._transform.reflected:
-            pairs.reverse()
-        polygon = self._builder.bm.faces.new([p for p, _ in pairs])
-        for loop, (_, uv) in zip(polygon.loops, pairs, strict=True):
-            loop[self._builder.uv].uv = uv
-
-    def bridge(self, a, b, surface):
+    def bridge(self, a, b, surface, *, channels=None):
         if len(a) != len(b):
             raise ValueError(f"Expected matching ring sizes, got {len(a)} and {len(b)}")
+        self._bridge(a, b, surface, *grid(channels, len(a), 2))
+
+    def _bridge(self, a, b, surface, lower, upper):
         for i in range(len(a)):
-            self.face((a[i - 1], a[i], b[i], b[i - 1]), surface)
+            # The first quad ends at the repeated u=1 sample of vertex zero.
+            j = i or len(a)
+            data = (lower[j - 1], lower[j], upper[j], upper[j - 1]) if lower else ()
+            self._swatch((a[i - 1], a[i], b[i], b[i - 1]), surface, data)
 
     def close_edges(self, rings, lining):
         """Cap the ends of a strip with paired front and back vertices."""
@@ -135,7 +156,7 @@ class Frame(Primitives, Paths):
         for i, color in enumerate(colors):
             self.face((ring[i - 1], ring[i], tip), color)
 
-    def loft(self, sections, surfaces=None, *, surface=None, skin=None, closed=False, caps=None):
+    def loft(self, sections, surfaces=None, *, surface=None, skin=None, closed=False, caps=None, channels=None):
         """Bridge successive equal rings. Closed lofts wrap around without caps."""
         if not isinstance(closed, bool) or (caps is not None and not isinstance(caps, bool)):
             raise ValueError("loft: closed and caps must be booleans")
@@ -152,17 +173,12 @@ class Frame(Primitives, Paths):
                 raise ValueError(f"loft: section {i} repeats its neighbor (omit a duplicate closing section)")
         colors = self._surfaces(len(rows) if closed else len(rows) - 1, surfaces, surface, "loft")
         size = len(rows[0])
+        samples = grid(channels, size, len(rows), closed)
         verts = self.ring((p for row in rows for p in row), skin)
         rings = [verts[i:i + size] for i in range(0, len(verts), size)]
-        if not closed and caps is not False:
-            self.solid(rings, colors)
-        else:
-            if closed:
-                self.bridge(rings[-1], rings[0], colors[-1])
-            for i in range(1, len(rings)):
-                self.bridge(rings[i - 1], rings[i], colors[i - 1])
+        self._join(rings, colors, samples, closed, not closed and caps is not False)
 
-    def loft_profile(self, profile, sections, surfaces=None, *, surface=None, skin=None, caps=True):
+    def loft_profile(self, profile, sections, surfaces=None, *, surface=None, skin=None, caps=True, channels=None):
         """Place an XZ profile at a sequence of (center, (x_radius, z_radius)) pairs."""
         outline = polygon(profile, "loft_profile")
         rows = []
@@ -174,9 +190,9 @@ class Frame(Primitives, Paths):
                 raise ValueError(f"{label}: expected (center, (x_radius, z_radius))") from None
             radii = (positive(rx, label + " x radius"), positive(rz, label + " z radius"))
             rows.append(section(point3(center, label + " center"), radii, outline))
-        self.loft(rows, surfaces, surface=surface, skin=skin, caps=caps)
+        self.loft(rows, surfaces, surface=surface, skin=skin, caps=caps, channels=channels)
 
-    def stack(self, levels, surfaces=None, *, sides=6, phase=0.5, surface=None, skin=None, caps=True):
+    def stack(self, levels, surfaces=None, *, sides=6, phase=0.5, surface=None, skin=None, caps=True, channels=None):
         """Loft (height, circumradius) pairs around Y. Steps and overhangs are allowed."""
         rows = []
         for i, level in enumerate(levels):
@@ -185,13 +201,26 @@ class Frame(Primitives, Paths):
             except (TypeError, ValueError):
                 raise ValueError(f"stack level {i}: expected (height, circumradius)") from None
             rows.append(((0, y, 0), (r, r)))
-        self.loft_profile(regular_polygon(sides, phase), rows, surfaces, surface=surface, skin=skin, caps=caps)
+        self.loft_profile(regular_polygon(sides, phase), rows, surfaces, surface=surface, skin=skin,
+                          caps=caps, channels=channels)
 
-    def solid(self, rings, surfaces):
-        self.face(rings[0], surfaces[0])
-        for a, b, surface in zip(rings[:-1], rings[1:], surfaces, strict=True):
-            self.bridge(a, b, surface)
-        self.face(rings[-1], surfaces[-1])
+    def solid(self, rings, surfaces, *, channels=None):
+        if len(rings) < 2 or len(surfaces) != len(rings) - 1:
+            raise ValueError("solid: expected at least two rings and one swatch per interval")
+        if any(len(row) != len(rings[0]) for row in rings):
+            raise ValueError("solid: expected matching ring sizes")
+        samples = grid(channels, len(rings[0]), len(rings))
+        self._join(rings, surfaces, samples, closed=False, caps=True)
+
+    def _join(self, rings, colors, samples, closed, caps):
+        if caps:
+            self._swatch(rings[0], colors[0], samples[0][:-1])
+        if closed:
+            self._bridge(rings[-1], rings[0], colors[-1], samples[-2], samples[-1])
+        for i in range(1, len(rings)):
+            self._bridge(rings[i - 1], rings[i], colors[i - 1], samples[i - 1], samples[i])
+        if caps:
+            self._swatch(rings[-1], colors[-1], samples[-1][:-1])
 
     def sleeve(self, start, end, bands, surfaces=None, sides=8, *, surface=None, skin=None):
         """Circular sections perpendicular to a limb or shaft, at fractions of its length."""
@@ -217,7 +246,8 @@ class Frame(Primitives, Paths):
 class MeshBuilder(Frame):
     def __init__(self, swatches, skeleton=None):
         self.bm = bmesh.new()
-        self.uv = self.bm.loops.layers.uv.new("UVMap")
+        self.uv = self.bm.loops.layers.uv.new(UV_NAMES[0])
+        self._channel_layers = None
         self.swatches = swatches
         self.mounts: dict[str, Matrix] = {}
         self.skeleton = skeleton
