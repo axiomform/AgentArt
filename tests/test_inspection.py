@@ -1,0 +1,57 @@
+"""Exercise the report and its failure cases in the pinned Blender runtime."""
+
+import json
+
+from agentart.geometry import MeshBuilder
+from agentart.inspection import inspect_model
+from agentart.materials import palette
+from agentart.model import Model
+from build import SWATCHES, arm, hinge, post
+
+
+def check(model):
+    report = inspect_model(model)
+    json.dumps(report, allow_nan=False)
+    return report
+
+
+for build, bones in ((post, 0), (hinge, 2), (arm, 23)):
+    model = build()
+    mesh = model.mesh.bm
+    positions = [tuple(v.co) for v in mesh.verts]
+    faces = len(mesh.faces)
+    report = check(model)
+    assert not report["errors"] and not report["warnings"], report
+    assert report["rigging"]["bones"] == bones
+    assert report["geometry"]["faces"] == faces
+    assert report["geometry"]["triangles"] == 2 * len(positions) - 4
+    assert positions == [tuple(v.co) for v in mesh.verts] and faces == len(mesh.faces)
+    if build is post:
+        assert report["dimensions"]["height"] == 1 and report["rigging"]["mounts"]["Top"][1][3] == 1
+    if build is hinge:
+        assert report["rigging"]["sockets"]["Tip"]["parent"] == "Arm"
+        first, second, *_ = mesh.verts
+        first[model.mesh.deform].clear()
+        second[model.mesh.deform][0] = 0.3
+        invalid = check(model)
+        assert invalid["errors"] and invalid["rigging"]["unweighted_vertices"] == 1
+        assert invalid["rigging"]["invalid_weights"] == 1
+    model.mesh.free()
+
+builder = MeshBuilder(SWATCHES)
+model = Model(builder, *palette(SWATCHES, 16, 16))
+assert check(model)["errors"]
+points = builder.ring([(0, 0, 0), (1, 0, 0), (0, 1, 0)])
+builder.patch(points, [(0, 0), (2, 0), (0, 1)])
+report = check(model)
+assert report["warnings"] and not report["errors"]
+assert report["uv"]["outside"] == 1 and report["geometry"]["boundary_edges"] == 3
+points[2].co = (2, 0, 0)
+assert check(model)["geometry"]["degenerate_triangles"] == 1
+builder.bm.loops.layers.uv.remove(builder.uv)
+assert not check(model)["uv"]["present"]
+points[0].co.x = float("nan")
+model.base_color = model.base_color[:, :, :3]
+assert len(check(model)["errors"]) == 3
+builder.free()
+print("Verified inspection, open surfaces and invalid geometry, textures and skinning.")

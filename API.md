@@ -1,4 +1,4 @@
-# AgentArt V1 API
+# AgentArt API
 
 Run a Python entry point with the [Blender launcher](DEVELOPMENT.md).
 It adds the engine source and the entry point's directory to the import
@@ -33,13 +33,24 @@ mapping of up to four positive weights summing to one, or a function of
 the vertex position returning that mapping. `limb` joins two bones with a
 blended ring at the joint.
 
-## Export a model
+## Inspect a model
 
 Return a [Model](src/agentart/model.py) with bottom-up RGBA8 arrays.
 Base color and emission use sRGB. The linear packed map stores metallic
 in red and smoothness in alpha. The palette reserves the right quarter
 for swatches. Use `PANEL_WIDTH` and `PANEL_CENTER` for custom artwork.
 Variant keys are extra texture suffixes appended to the model name.
+
+Pass the model to [inspect_model](src/agentart/inspection.py) for a
+JSON-compatible dictionary. Bounds and dimensions use recipe metres.
+Vertex, edge and face counts describe the original mesh. Triangle counts
+and zero-area checks use a copy with the preview axes and rebuilt normals.
+Non-manifold counts include boundary edges. Open surfaces and UVs outside
+the atlas are warnings. Check `report["errors"]` before using the model.
+Mount matrices use mesh space and socket matrices are relative to bone
+heads. Inspection leaves the construction mesh available for export.
+
+## Export a model
 
 Pass the destination FBX path in an existing directory and the model to
 [export_fbx](src/agentart/export.py). It returns the FBX and sibling PNG

@@ -6,12 +6,12 @@ from pathlib import Path
 from unittest.mock import patch
 from zlib import crc32
 
-import bmesh
 import bpy
 from io_scene_fbx import export_fbx_bin, fbx_utils
 from mathutils import Matrix
 import numpy as np
 
+from .geometry import BLENDER_AXES, _triangulate
 from .model import Model
 
 
@@ -21,18 +21,8 @@ def export_fbx(path: Path, model: Model) -> tuple[Path, ...]:
         raise ValueError(f"Expected an .fbx path, got '{path}'")
     if bpy.context.scene.objects:
         raise RuntimeError(f"Expected an empty scene before exporting '{path}'")
-    maps = {"BaseColor": model.base_color, "MetallicSmoothness": model.metallic_smoothness}
-    if model.emission is not None:
-        maps["Emission"] = model.emission
-    for suffix, pixels in model.variants.items():
-        if not suffix.isidentifier() or suffix in maps:
-            raise ValueError(f"Invalid texture suffix '{suffix}' for '{path}'")
-        maps[suffix] = pixels
-    for channel, pixels in maps.items():
-        if pixels.ndim != 3 or pixels.shape[2] != 4 or pixels.dtype != np.uint8:
-            raise ValueError(f"Expected RGBA8 for {path.stem}{channel}, got {pixels.shape} {pixels.dtype}")
     textures = []
-    for channel, pixels in maps.items():
+    for channel, pixels in model.texture_maps().items():
         texture = path.with_name(f"{path.stem}{channel}.png")
         _save_texture(texture, pixels)
         textures.append(texture)
@@ -97,10 +87,8 @@ def _save_mesh(path: Path, builder):
             if not vert[builder.deform]:
                 raise ValueError(f"Unweighted vertex at {vert.co} in {path.stem}")
     # Static models use Blender Z-up and the exporter's baked axis conversion.
-    axes = RIG_AXES if rigged else Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
-    bmesh.ops.transform(mesh, verts=list(mesh.verts), matrix=axes)
-    bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
-    bmesh.ops.triangulate(mesh, faces=list(mesh.faces))
+    axes = RIG_AXES if rigged else BLENDER_AXES
+    _triangulate(mesh, axes)
     data = bpy.data.meshes.new(path.stem)
     mesh.to_mesh(data)
     builder.free()

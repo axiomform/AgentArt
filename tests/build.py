@@ -49,10 +49,11 @@ def arm():
     return Model(mesh, *palette(SWATCHES, 32, 64))
 
 
-output = Path(sys.argv[1])
-for name, build in (("Post", post), ("Hinge", hinge), ("Arm", arm)):
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    paths = export_fbx(output / f"{name}.fbx", build())
-    if len(paths) != 3 or any(not path.stat().st_size for path in paths):
-        raise RuntimeError(f"Incomplete export for {name}: {paths}")
-    print(f"Exported {name} to {output}")
+if __name__ == "__main__":
+    output = Path(sys.argv[1])
+    for name, build in (("Post", post), ("Hinge", hinge), ("Arm", arm)):
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        paths = export_fbx(output / f"{name}.fbx", build())
+        if len(paths) != 3 or any(not path.stat().st_size for path in paths):
+            raise RuntimeError(f"Incomplete export for {name}: {paths}")
+        print(f"Exported {name} to {output}")

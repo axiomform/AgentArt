@@ -3,13 +3,15 @@
 param([string] $BlenderPath)
 
 $ErrorActionPreference = 'Stop'
+$launcher = Join-Path $PSScriptRoot 'blender.ps1'
 $test = Join-Path $PSScriptRoot '../tests/build.py'
 $root = Join-Path $PSScriptRoot '../Build/Verification'
+& $launcher -BlenderPath $BlenderPath -Script (Join-Path $PSScriptRoot '../tests/test_inspection.py')
 $first, $second = 'First', 'Second' | ForEach-Object {
     [IO.Directory]::CreateDirectory((Join-Path $root $_)).FullName
 }
 foreach ($output in $first, $second) {
-    & (Join-Path $PSScriptRoot 'blender.ps1') -BlenderPath $BlenderPath -Script $test -ScriptArgs $output
+    & $launcher -BlenderPath $BlenderPath -Script $test -ScriptArgs $output
 }
 foreach ($name in 'Post', 'Hinge', 'Arm') {
     foreach ($suffix in '.fbx', 'BaseColor.png', 'MetallicSmoothness.png') {

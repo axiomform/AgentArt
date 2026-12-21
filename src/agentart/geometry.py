@@ -8,6 +8,17 @@ from mathutils import Matrix, Vector
 from .materials import SWATCH_CENTER
 
 
+# Model (right, up, forward) to Blender (right, forward, up).
+BLENDER_AXES = Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
+
+
+def _triangulate(mesh, axes=BLENDER_AXES):
+    """Prepare an owned BMesh. Rebuild normals before choosing ngon diagonals."""
+    bmesh.ops.transform(mesh, verts=list(mesh.verts), matrix=axes)
+    bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
+    bmesh.ops.triangulate(mesh, faces=list(mesh.faces))
+
+
 def ellipse(sides, phase=0.5):
     """A unit profile with a facet (phase 0.5) or a ridge (phase 0) facing +Z."""
     angles = [tau * (i + phase) / sides for i in range(sides)]
