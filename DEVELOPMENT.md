@@ -110,6 +110,28 @@ $draft = [IO.File]::ReadAllText($new.source)
 & $aa session status ./Build/SelectedSword -Json
 ```
 
+### Make a lantern with two light colors
+
+The standalone [Tidekeeper recipe](examples/arcane_lantern.py) builds a
+six-sided brass lantern with a floating crystal. `Grip` sits at the top of
+the handle. `LightOrigin` marks the crystal center for a host light. The
+static GLB contains emissive surfaces. Run from the checkout after setup.
+
+```powershell
+$piece = agentart session new Tidekeeper -Root ./Build/Sessions -Recipe ./examples/arcane_lantern.py -Json | ConvertFrom-Json
+if (!$piece.ok) { throw $piece.error }
+$s = $piece.session_path
+agentart session build $s -Size 896 -Message 'Blue crystal'
+$recipe = [IO.File]::ReadAllText($piece.source)
+[IO.File]::WriteAllText($piece.source, $recipe.Replace('WARM = False', 'WARM = True'))
+agentart session build $s -Message 'Amber crystal'
+agentart session compare $s 1 2
+```
+
+The recipe switch updates both base color and emission. The `-Variant`
+option only replaces base color. Compare the two sheets at the inherited
+framing, then use `session save` to keep either version.
+
 ### Resume in a new process
 
 `session list [-Root <directory>]` reads only immediate workspace manifests.
