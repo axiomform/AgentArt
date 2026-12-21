@@ -6,7 +6,7 @@ from agentart.geometry import MeshBuilder
 from agentart.inspection import inspect_model
 from agentart.materials import palette
 from agentart.model import Model
-from build import SWATCHES, arm, hinge, post
+from build import SWATCHES, arm, hinge, post, pulley
 
 
 def check(model):
@@ -15,7 +15,7 @@ def check(model):
     return report
 
 
-for build, bones in ((post, 0), (hinge, 2), (arm, 23)):
+for build, bones in ((post, 0), (hinge, 2), (arm, 23), (pulley, 1)):
     model = build()
     mesh = model.mesh.bm
     positions = [tuple(v.co) for v in mesh.verts]
@@ -24,7 +24,9 @@ for build, bones in ((post, 0), (hinge, 2), (arm, 23)):
     assert not report["errors"] and not report["warnings"], report
     assert report["rigging"]["bones"] == bones
     assert report["geometry"]["faces"] == faces
-    assert report["geometry"]["triangles"] == 2 * len(positions) - 4
+    # The pulley has seven capped solids and one annular rim (Euler characteristic zero).
+    solids = 7 if build is pulley else 1
+    assert report["geometry"]["triangles"] == 2 * len(positions) - 4 * solids
     assert positions == [tuple(v.co) for v in mesh.verts] and faces == len(mesh.faces)
     if build is post:
         assert report["dimensions"]["height"] == 1 and report["rigging"]["mounts"]["Top"][1][3] == 1
