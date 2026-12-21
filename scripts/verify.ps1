@@ -34,6 +34,8 @@ foreach ($file in 'Arm.fbx', 'ArmBaseColor.png', 'ArmMetallicSmoothness.png') {
         throw "GLB export changed subsequent FBX output '$file'."
     }
 }
+& $launcher -BlenderPath $BlenderPath -Script (Join-Path $PSScriptRoot '../tests/test_examples.py') `
+    -ScriptArgs (Join-Path $root 'Examples')
 & $launcher -BlenderPath $BlenderPath -Script (Join-Path $PSScriptRoot '../tests/test_rendering.py') `
     -ScriptArgs (Join-Path $root 'Preview')
 $command = Join-Path $PSScriptRoot 'agentart.ps1'
