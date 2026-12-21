@@ -120,10 +120,15 @@ rendering.$($case.hook) = fail
         throw 'Lost branch parent, framing or color-only change.'
     }
 
+    # A redirected "session new -Json" receipt collides with Session.json on Windows.
+    $receipt = Join-Path $root 'session.json'
+    $new | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $receipt
+    $receiptHash = Get-TestHash $receipt
     $destination = Join-Path $root '选定'
     $before = Get-TestHash $index
     $saved = Invoke-TestSession save $s -Revision 2 -OutputDirectory $destination
-    if ($saved.id -eq $new.id -or $saved.origin.session_id -ne $new.id -or $saved.origin.revision -ne 2 -or
+    if ((Get-TestHash $receipt) -cne $receiptHash -or
+        $saved.id -eq $new.id -or $saved.origin.session_id -ne $new.id -or $saved.origin.revision -ne 2 -or
         $saved.current -ne 1 -or (Get-TestHash $index) -cne $before -or (Get-TestHash $recipe) -cne $initial -or
         (Test-Path -LiteralPath "$destination/attempts") -or (Get-TestHash $saved.brief) -ne (Get-TestHash $second.artifacts.brief)) {
         throw 'Save did not isolate the selected version.'
@@ -132,8 +137,13 @@ rendering.$($case.hook) = fail
     foreach ($name in $manifest.files.Keys) {
         if ((Get-TestHash "$destination/revisions/0001/$name") -cne $manifest.files[$name]) { throw "Save changed $name." }
     }
+    # A real index still identifies the source through an alternate path.
+    $copy = [IO.Directory]::CreateDirectory("$root/Copy").FullName
+    [IO.File]::Copy($index, "$copy/Session.json")
     if ((Test-SessionFailure save $s -Revision 1 -OutputDirectory $destination).code -ne 'already_exists' -or
-        (Test-SessionFailure save $s -Revision 1 -OutputDirectory "$s/nested").code -ne 'unsafe_path') {
+        (Test-SessionFailure save $s -Revision 1 -OutputDirectory "$s/nested").code -ne 'unsafe_path' -or
+        (Test-SessionFailure save $s -Revision 1 -OutputDirectory "$copy/sub/nested").code -ne 'unsafe_path' -or
+        [IO.Directory]::Exists("$copy/sub")) {
         throw 'Unsafe save destination accepted.'
     }
     [IO.Directory]::Move($s, (Join-Path $root 'moved'))

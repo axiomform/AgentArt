@@ -100,12 +100,17 @@ function Save-Revision($Path, $State, $Number, $OutputDirectory) {
     $out = Get-LocalPath $OutputDirectory
     # Check existing ancestors too, including junctions and alternate Windows path spellings.
     for ($dir = [IO.DirectoryInfo]::new($out); $dir; $dir = $dir.Parent) {
-        $manifest = Join-Path $dir.FullName 'Session.json'
-        if ($dir.FullName -eq $Path -or ($dir.FullName -ne $out -and [IO.File]::Exists($manifest) -and
-            (Read-JsonFile $manifest).id -ceq $State.id)) {
-            Stop-Session unsafe_path "Save outside the workspace at '$($dir.FullName)'."
-        }
         if ($dir.Exists) { Assert-PlainItem $dir.FullName }
+        if ($dir.FullName -eq $Path) {
+            Stop-Session unsafe_path "Save outside the workspace at '$Path'."
+        }
+        $manifest = Join-Path $dir.FullName 'Session.json'
+        if ($dir.FullName -eq $out -or ![IO.File]::Exists($manifest)) { continue }
+        # A CLI receipt saved as session.json has the same ID but no workspace index.
+        $candidate = Read-JsonFile $manifest
+        if ($candidate.id -ceq $State.id -and $candidate.schema_version -and $candidate.revisions -is [array]) {
+            Stop-Session unsafe_path "Save outside the workspace identified by '$manifest'."
+        }
     }
     $revision = $snapshot.data
     $saved = New-SessionState $State.name $revision.entry $null
