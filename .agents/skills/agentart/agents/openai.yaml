@@ -1,4 +1,4 @@
 interface:
   display_name: "AgentArt"
   short_description: "Create, review and revise procedural 3D models"
-  default_prompt: "Use $agentart to create a 3D model, review its rendered views and deliver a GLB with editable source."
+  default_prompt: "Use $agentart to create a 3D model, review its rendered views, open the interactive preview in Codex and deliver a GLB with editable source."

@@ -1,7 +1,7 @@
 #Requires -Version 7.0
 <#
 .SYNOPSIS
-Manage creative sessions or inspect, export or preview a Python recipe.
+Manage creative sessions, build recipes or view a finished model.
 .EXAMPLE
 ./scripts/agentart.ps1 doctor -Json
 .EXAMPLE
@@ -12,11 +12,13 @@ Manage creative sessions or inspect, export or preview a Python recipe.
 ./scripts/agentart.ps1 export ./tests/build.py -Entry post -Format glb
 .EXAMPLE
 ./scripts/agentart.ps1 preview ./tests/build.py -Entry hinge -Glb -OutputDirectory ./Build/Hinge
+.EXAMPLE
+./scripts/agentart.ps1 view ./Build/Hinge -Json
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory, Position = 0)]
-    [ValidateSet('doctor', 'inspect', 'export', 'preview', 'session')]
+    [ValidateSet('doctor', 'inspect', 'export', 'preview', 'session', 'view')]
     [string] $Command,
     [Parameter(Position = 1)]
     [string] $Target,
@@ -54,6 +56,14 @@ $ErrorActionPreference = 'Stop'
 if ($Command -eq 'doctor') {
     & "$PSScriptRoot/doctor.ps1" $PSBoundParameters
     exit $LASTEXITCODE
+}
+if ($Command -eq 'view') {
+    $result = & "$PSScriptRoot/viewer/command.ps1" $PSBoundParameters
+    if ($Json) { ConvertTo-Json -InputObject $result -Depth 8 -Compress }
+    elseif ($result.ok) { $result.url }
+    else { "Error [$($result.code)] $($result.error)" }
+    if (!$result.ok) { exit 1 }
+    exit 0
 }
 if ($Command -eq 'session') {
     $result = & "$PSScriptRoot/sessions/command.ps1" $Target.ToLowerInvariant() $PSBoundParameters

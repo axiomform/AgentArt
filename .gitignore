@@ -1,4 +1,5 @@
 /Build/
+/viewer/node_modules/
 __pycache__/
 *.blend
 *.blend[0-9]*

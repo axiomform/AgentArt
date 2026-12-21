@@ -18,6 +18,10 @@ alone, or `export -Format glb` for a standalone GLB. Omit `-Glb` in either case.
 These commands write JSON to the report file. Resolve only relative names from
 its current `artifacts` under the chosen directory. Previous outputs can remain.
 
+When delivering the finished model, include `-Glb` with `preview`, then run
+`& $aa view $scratch -Json` after success and [open the interactive preview](../SKILL.md#interactive-preview).
+An inspection alone has no model to display.
+
 For experiments, copy a single trusted recipe into a new session. For example,
 given a project with a staff builder and an ignored scratch root:
 

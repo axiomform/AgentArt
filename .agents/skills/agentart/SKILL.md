@@ -1,6 +1,6 @@
 ---
 name: agentart
-description: Create, render, inspect or revise procedural 3D assets with AgentArt. Use for editable low-poly props, models and environments, GLB delivery, project recipes, and continuing or comparing creative sessions (三维建模、模型预览、继续修改作品).
+description: Create, render, inspect or revise procedural 3D assets with AgentArt. Use for editable low-poly props, models and environments, interactive GLB previews, project recipes, and continuing or comparing creative sessions (三维建模、模型预览、继续修改作品).
 ---
 
 # AgentArt
@@ -12,7 +12,8 @@ Elsewhere use the installed `agentart` command. For a new build environment try
 `$envInfo = & $aa doctor -Json | ConvertFrom-Json`. Check `ok` and
 `agentart.repository` to locate this engine's `API.md`. See
 [environment and failures](references/troubleshooting.md) if unavailable.
-Reading saved versions needs no Blender or doctor run.
+Reading or viewing saved versions needs no Blender or doctor run. For an
+existing GLB or preview-only request go straight to [interactive preview](#interactive-preview).
 
 ## Choose the work
 
@@ -45,7 +46,38 @@ $s = $new.session_path
 3. **Open the actual image.** Use [visual review](references/visual-review.md)
    to decide what to change. Compare useful alternatives at the same framing.
    If a build says `dirty`, check what changed after it froze the draft.
-4. [Save the selected revision](references/sessions.md). Hand back the preview,
-   self-contained GLB, editable recipe and session path for continuing, plus a
-   comparison if helpful. Mention relevant warnings, dependencies and any
-   static bind-pose limitation. A session save does not publish to a game.
+4. [Save the selected revision](references/sessions.md). **Automatically open
+   the [interactive preview](#interactive-preview) in the Codex in-app browser**
+   for the finished model before responding. Do this for new models, revisions
+   and one-off recipes. Skip intermediate test builds, failures and requests
+   for files only or no browser.
+5. Hand back the local viewer link, preview image, self-contained GLB, editable
+   recipe and session path for continuing, plus a comparison if helpful.
+   Mention relevant warnings, dependencies and any static bind-pose limitation.
+   A session save does not publish to a game.
+
+## Interactive preview
+
+Use the exact artifact selected for delivery. For a saved session use
+`$saved.session_path` (its revision is 1). In the original session use
+`view $s -Revision $chosen` to pin a specific successful revision.
+For a successful `preview -Glb` or `export` use the output directory.
+A standalone self-contained GLB path also works.
+
+```powershell
+$viewer = & $aa view $saved.session_path -Json | ConvertFrom-Json
+if ($LASTEXITCODE -or !$viewer.ok) { throw $viewer.error }
+$viewer.url
+```
+
+Open the exact returned URL, including its trailing slash, in a **visible**
+in-app browser tab. With the CUA browser tool use
+`await cua.createBrowserTab("iab", url, { visible: true })`. Reuse this
+model's preview tab on subsequent edits by navigating it to the new URL.
+Check that the expected model renders and leave the tab open for the user
+(`await tab.markDeliverable()` when supported). The command itself only
+starts a read-only local server. Each URL shows one snapshot.
+
+If the in-app browser is unavailable, provide the local URL and the PNG.
+If the viewer fails, explain briefly and deliver the valid artifacts anyway.
+Never upload the model for preview. Rerun `view` to reopen an expired link.

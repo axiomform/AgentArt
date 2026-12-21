@@ -121,6 +121,64 @@ write four views, a contact sheet, a diagnostic report and a textured GLB.
 See the [modelling API](API.md#build-a-mesh) for units, profile conventions
 and the difference between an open end and a closed path.
 
+## View a finished model
+
+The [AgentArt skill](.agents/skills/agentart/SKILL.md) opens the finished
+model in the Codex in-app browser after reviewing the Blender images.
+In a terminal, run `view` and open the URL it prints in a WebGL 2 browser.
+The original build, export and preview commands stay non-interactive.
+
+```powershell
+./scripts/agentart.ps1 preview examples/arcane_lantern.py -Glb -OutputDirectory Build/Examples/Lantern
+./scripts/agentart.ps1 view Build/Examples/Lantern
+./scripts/agentart.ps1 view Build/Examples/Lantern/Model.glb
+```
+
+For a session use `agentart view $s` for the verified current revision,
+including after a restore, or select one explicitly.
+
+```powershell
+$viewer = & ./scripts/agentart.ps1 view $s -Revision 1 -Json | ConvertFrom-Json
+if ($LASTEXITCODE -or !$viewer.ok) { throw $viewer.error }
+$viewer.url
+```
+
+- Each URL captures a single model. Run `view` again after editing.
+  A build directory needs a successful v2 report declaring `Model.glb`.
+  A standalone, self-contained GLB can be viewed without a report.
+- Drag to orbit, right-drag to pan and scroll to zoom. Press **F** to fit
+  the current angle. The standard views follow the recipe axes. Choose
+  materials, clay or wireframe and change the light or background. The
+  footer lists triangles and width × height × depth. Rigged AgentArt
+  exports are static. Use **四视图** to check the original Blender sheet
+  when present. Browser lighting can differ from Blender or the game.
+- The [viewer process](scripts/viewer/server.ps1) reads the selected files
+  into memory and serves only its UI, summary, GLB and optional sheet
+  on a random loopback port under a unique path. No Blender, Node.js,
+  external assets or recipe execution are needed to view an export.
+  JSON includes `url`, `name`, `revision`, `process_id` and `idle_seconds`.
+  The visible tab keeps the process alive. Ten minutes without requests
+  ends the process. Reopen with `view` if the link has expired.
+
+### Develop the viewer
+
+The static [HTML](viewer/index.html) and [CSS](viewer/style.css) are served
+directly. After changes to [TypeScript](viewer/src/main.ts) or dependencies,
+rebuild the checked-in `viewer/dist/viewer.js.gz` bundle with Node.js 22.14+
+and open a new viewer URL. The bundle includes Three.js and its MIT license.
+
+```powershell
+Push-Location viewer
+npm ci
+npm test
+npm run build
+Pop-Location
+pwsh -File tests/test_viewer.ps1
+```
+
+The Node tests exercise framing and units. The [CLI tests](tests/test_viewer.ps1)
+exercise real snapshots and HTTP requests as part of `scripts/verify.ps1`.
+
 ## Continue a creative session
 
 Use one workspace per model. `session new` returns a unique path even when

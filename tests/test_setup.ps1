@@ -24,6 +24,8 @@ try {
     $env:CODEX_HOME = Join-Path $temp 'Test Codex'
     $skill = Join-Path $env:CODEX_HOME 'skills/agentart'
     Copy-Item -LiteralPath "$engine/scripts","$engine/src","$engine/.agents" -Destination $repo -Recurse
+    $viewer = [IO.Directory]::CreateDirectory("$repo/viewer").FullName
+    Copy-Item -LiteralPath "$engine/viewer/index.html","$engine/viewer/style.css","$engine/viewer/dist" -Destination $viewer -Recurse
     $setup = Join-Path $repo 'scripts/setup.ps1'
     $cli = Join-Path $repo 'scripts/agentart.ps1'
     $config = Join-Path $repo 'Build/BlenderPath.txt'
@@ -63,6 +65,14 @@ try {
         if (!$LASTEXITCODE -or $wrong.ok -or $wrong.blender.source -ne 'explicit') { throw 'Ignored explicit override.' }
         $status = agentart session status './未知 模型' -Json | ConvertFrom-Json
         if (!$LASTEXITCODE -or $status.code -ne 'not_found') { throw 'Lost session exit code.' }
+        $output = Join-Path $temp '模型 GLB'
+        $null = agentart export "$engine/tests/build.py" -Entry post -OutputDirectory $output
+        $preview = agentart view $output -Json | ConvertFrom-Json
+        if ($LASTEXITCODE -or !$preview.ok) { throw "Viewer launch failed: $($preview.error)" }
+        try {
+            $meta = Invoke-RestMethod -Uri "$($preview.url)model.json" -NoProxy -TimeoutSec 5
+            if ($meta.preview -or $meta.triangles -ne 32) { throw 'Incorrect export-only preview.' }
+        } finally { Stop-Process -Id $preview.process_id }
         if ([IO.Directory]::GetFileSystemEntries($cwd).Length) { throw 'Files leaked into the caller directory.' }
     } finally { Pop-Location }
     [IO.File]::WriteAllText("$bin/agentart.ps1", '# existing user script')
