@@ -61,7 +61,9 @@ def check(directory):
     views = report["preview"]["views"]
     assert list(views) == ["Front", "ThreeQuarter", "Side", "Back"]
     for view in views.values():
-        pixels = read(directory / view["file"], 160)
+        path = directory / view["file"]
+        assert b"tEXtRenderTime\0" not in path.read_bytes()
+        pixels = read(path, 160)
         y, x = np.where(pixels[:, :, 3] > 0.5)
         assert min(y.min(), x.min()) > 5 and max(y.max(), x.max()) < 155
     front = read(directory / "Front.png", 160)

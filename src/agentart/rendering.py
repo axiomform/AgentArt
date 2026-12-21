@@ -67,6 +67,19 @@ def _frame(camera, lights, points, direction, locked, name, warnings):
     return dict(target=list(BLENDER_AXES @ target), scale=scale, span=span)
 
 
+def _save_png(path, pixels):
+    # Reuse the display pixels without Blender's per-run date, memory and timing metadata.
+    height, width, _ = pixels.shape
+    image = bpy.data.images.new(path.stem, width, height, alpha=True, is_data=True)
+    try:
+        image.pixels.foreach_set(pixels.ravel())
+        image.file_format = "PNG"
+        image.filepath_raw = str(path)
+        image.save()
+    finally:
+        bpy.data.images.remove(image)
+
+
 def _sheet(directory, size, layout):
     # PNG pixels are display-encoded, straight RGBA. Keep each source transparent
     # and give the combined sheet a contrasting studio backdrop.
@@ -76,25 +89,19 @@ def _sheet(directory, size, layout):
     sheet = np.ones((2 * size, 2 * size, 4), dtype=np.float32)
     pixels = np.empty((size, size, 4), dtype=np.float32)
     for index, (name, _, _) in enumerate(layout):
-        image = bpy.data.images.load(str(directory / f"{name}.png"))
+        path = directory / f"{name}.png"
+        image = bpy.data.images.load(str(path))
         try:
             image.pixels.foreach_get(pixels.ravel())
         finally:
             bpy.data.images.remove(image)
+        _save_png(path, pixels)
         left, bottom = index % 2 * size, (1 - index // 2) * size
         alpha = pixels[:, :, 3:]
         sheet[bottom:bottom+size, left:left+size, :3] = pixels[:, :, :3] * alpha + background * (1 - alpha)
     sheet[size-1:size+1, :, :3] = sheet[:, size-1:size+1, :3] = 0.08
     path = directory / "Preview.png"
-    image = bpy.data.images.new("Sheet", 2 * size, 2 * size, is_data=True)
-    try:
-        image.pixels.foreach_set(sheet.ravel())
-        image.file_format = "PNG"
-        image.filepath_raw = str(path)
-        image.save()
-    finally:
-        bpy.data.images.remove(image)
-
+    _save_png(path, sheet)
     buffer = imbuf.load(str(path))
     try:
         with blf.bind_imbuf(0, buffer):
