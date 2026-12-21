@@ -83,7 +83,44 @@ Pass a variant key as `variant` to use that atlas for base color, or
 emission strength and color management belong to the preview scene.
 Use the host project to check its final shading and animation.
 
-## Export a model
+## Export a GLB
+
+[export_glb](src/agentart/glb.py) writes one self-contained file and returns
+its inspection and export report. It leaves the recipe mesh available.
+Use `glb=True` with `render_preview` to build the views, `Model.glb` and
+`Report.json` from the same inspected triangles.
+
+```python
+from pathlib import Path
+from agentart.glb import export_glb
+from agentart.rendering import render_preview
+
+model = build()
+try:
+    report = export_glb(Path("Build/Asset.glb"), model)
+    print(report["export"]["vertices"])
+    render_preview(model, Path("Build/Review"), glb=True)
+finally:
+    model.mesh.free()
+```
+
+Both paths accept a `variant` key for a single colorway. Clay affects
+the images only. The GLB embeds sRGB base color, optional sRGB emission
+and a linear texture with roughness in green and metallic in blue. Mesh
+mounts become named child nodes. The Y-up conversion reflects recipe Z.
+Studio lights and cameras stay out of the file.
+
+Rigged models produce static bind-pose snapshots. Source bones and sockets
+remain in the report. The GLB omits the skeleton, weights and bone sockets.
+See `warnings` and `export.bind_pose_snapshot`.
+
+The version 2 output report lists relative filenames under `artifacts`.
+Only use entries from the successful run. `export` records the GLB byte
+size, embedded image count, selected variant, triangle count and render
+vertex count after splitting at UV seams and hard edges. `geometry`
+continues to describe the source mesh.
+
+## Export an FBX
 
 Pass the destination FBX path in an existing directory and the model to
 [export_fbx](src/agentart/export.py). It returns the FBX and sibling PNG

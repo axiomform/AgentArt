@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 
 import bpy
 import numpy as np
@@ -55,7 +56,9 @@ def check(directory):
         assert np.isclose(bpy.data.images["BaseColor"].pixels[-4], 0.527115, atol=1e-5)
 
     original_scene = bpy.context.scene
-    report = render_preview(model, directory, size=160)
+    report = render_preview(model, directory, size=160, glb=True)
+    assert report["artifacts"] == {"glb": "Model.glb", "preview": "Preview.png"}
+    assert report["export"]["bytes"] == (directory / "Model.glb").stat().st_size
     assert report == json.loads((directory / "Report.json").read_text(encoding="utf-8"))
     assert before == inspect_model(model)
     views = report["preview"]["views"]
@@ -71,10 +74,30 @@ def check(directory):
     sheet = read(directory / "Preview.png", 320)
     assert np.allclose(sheet[204, 44], front[44, 44], atol=0.01)
 
+    # Failed inspection publishes fresh diagnostics, leaving successful
+    # images and GLB bytes untouched and unlisted by the new report.
+    with TemporaryDirectory() as temp:
+        files = [Path(temp) / name for name in ("Preview.png", "Model.glb")]
+        for file in files:
+            file.write_bytes(b"previous")
+        color = model.base_color
+        model.base_color = color[:, :, :3]
+        try:
+            render_preview(model, Path(temp), size=160, glb=True)
+            raise AssertionError("Invalid atlas accepted")
+        except ValueError as error:
+            assert "RGBA8" in str(error)
+        finally:
+            model.base_color = color
+        invalid = json.loads((Path(temp) / "Report.json").read_text(encoding="utf-8"))
+        assert invalid["errors"] and not invalid["artifacts"]
+        assert all(file.read_bytes() == b"previous" for file in files)
+
     for vertex in model.mesh.bm.verts:
         vertex.co.x *= 0.5
         vertex.co.y *= 0.5
     locked = render_preview(model, directory / "Clay", size=160, clay=True, frame_from=directory / "Report.json")
+    assert locked["artifacts"] == {"preview": "Preview.png"} and "export" not in locked
     assert locked["preview"]["views"] == views
     clay = read(directory / "Clay" / "Front.png", 160)
     assert clay[44, 44, 3] == 0 and clay[44, 80, 3] == 1 and clay[116, 80, 3] == 0

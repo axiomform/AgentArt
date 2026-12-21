@@ -2,7 +2,6 @@
 
 import json
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 import blf
 import bpy
@@ -10,8 +9,9 @@ import imbuf
 from mathutils import Matrix, Vector
 import numpy as np
 
+from .artifacts import staged_outputs
 from .geometry import BLENDER_AXES
-from .inspection import inspected_mesh
+from .glb import write_glb
 from .model import Model
 from .scene import preview_scene
 
@@ -141,8 +141,8 @@ def _render(scene, lights, mesh, directory, size, layout, frames, warnings):
 
 
 def render_preview(model: Model, directory: Path, *, name=None, size=512, layout="standard", variant=None,
-                   clay=False, frame_from=None):
-    """Write transparent views, Preview.png and Report.json while retaining the original model."""
+                   clay=False, frame_from=None, glb=False):
+    """Write views, a sheet, a report and optionally a textured Model.glb from one inspection."""
     if layout not in LAYOUTS:
         raise ValueError(f"Expected one of {list(LAYOUTS)}, got '{layout}'")
     if not isinstance(size, int) or not 128 <= size <= 2048:
@@ -155,21 +155,12 @@ def render_preview(model: Model, directory: Path, *, name=None, size=512, layout
         if previous["layout"] != layout:
             raise ValueError(f"Expected a {layout} preview report at '{frame_from}'")
         frames = previous["views"]
-    directory = Path(directory).resolve()
-    directory.mkdir(exist_ok=True, parents=True)
-    with inspected_mesh(model) as (report, mesh), TemporaryDirectory(dir=directory) as temp:
-        work = Path(temp)
-        report["name"] = name or directory.name
-        if not report["errors"]:
-            with preview_scene(mesh, model, variant=variant, clay=clay) as (scene, lights):
-                views = _render(scene, lights, mesh, work, size, LAYOUTS[layout], frames, report["warnings"])
-            report["preview"] = dict(size=size, layout=layout, variant=variant, clay=clay,
-                                     views=views, sheet="Preview.png")
-        path = work / "Report.json"
-        path.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
-        for image in work.glob("*.png"):
-            image.replace(directory / image.name)
-        path.replace(directory / path.name)
-    if report["errors"]:
-        raise ValueError(f"Invalid model in {directory / 'Report.json'}: {', '.join(report['errors'])}")
+    with staged_outputs(model, directory, name=name) as (report, mesh, work):
+        if glb:
+            write_glb(work / "Model.glb", model, mesh, report, variant=variant)
+        with preview_scene(mesh, model, variant=variant, clay=clay) as (scene, lights):
+            views = _render(scene, lights, mesh, work, size, LAYOUTS[layout], frames, report["warnings"])
+        report["preview"] = dict(size=size, layout=layout, variant=variant, clay=clay,
+                                 views=views, sheet="Preview.png")
+        report["artifacts"]["preview"] = "Preview.png"
     return report

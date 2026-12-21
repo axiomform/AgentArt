@@ -24,6 +24,14 @@ foreach ($name in 'Post', 'Hinge', 'Arm') {
     }
 }
 Write-Host 'Verified static and skinned FBX and texture exports.'
+$glb = Join-Path $root 'GLB'
+& $launcher -BlenderPath $BlenderPath -Script (Join-Path $PSScriptRoot '../tests/test_glb.py') -ScriptArgs $glb
+foreach ($file in 'Arm.fbx', 'ArmBaseColor.png', 'ArmMetallicSmoothness.png') {
+    if ((Get-FileHash -LiteralPath (Join-Path $glb $file)).Hash -ne
+        (Get-FileHash -LiteralPath (Join-Path $first $file)).Hash) {
+        throw "GLB export changed subsequent FBX output '$file'."
+    }
+}
 & $launcher -BlenderPath $BlenderPath -Script (Join-Path $PSScriptRoot '../tests/test_rendering.py') `
     -ScriptArgs (Join-Path $root 'Preview')
 $output = Join-Path $root 'Command'
