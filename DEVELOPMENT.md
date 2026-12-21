@@ -3,14 +3,23 @@
 ## Set up a checkout
 
 Use PowerShell 7. Run [setup](scripts/setup.ps1) in a trusted checkout to
-prepare Blender and install a user command. On Windows it adds
+prepare Blender and install a user command and the [AgentArt skill](.agents/skills/agentart/SKILL.md).
+On Windows it adds
 `~/.local/bin` to the user PATH only when needed. Start a fresh terminal
 after a PATH change. The launcher in `~/.local/bin/agentart.ps1` points at
 this checkout. Keep it in place. Use `-Local` for a project pin to leave
-the user command and PATH alone. A custom `-BinDirectory` puts the script
+the user command, skill and PATH alone. A custom `-BinDirectory` puts the script
 in a directory you manage on PATH. Setup refuses to replace a conflicting
 launcher. To detach, remove only the generated launcher after inspecting
 its target. The bin directory may contain unrelated tools.
+
+Setup links the skill from this checkout into `$CODEX_HOME/skills/agentart`
+(default `~/.codex/skills/agentart`). The Windows directory junction follows
+checkout updates. Use `-NoSkill` to install only the command. Setup leaves
+an unrelated skill of the same name untouched. To detach the link, check
+its target and remove the junction itself without recursing. In a fresh
+Codex conversation, try “Use $agentart to build a brass lantern. Review
+its four views and save a GLB with the source.”
 
 ```powershell
 ./scripts/setup.ps1

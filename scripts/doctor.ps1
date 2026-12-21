@@ -9,7 +9,12 @@ $caps = [ordered]@{ inspection = $false; rendering = $false; glb = $false; sessi
 $result = [ordered]@{
     ok = $false
     command = 'doctor'
-    agentart = [ordered]@{ version = '2.0.0-dev'; repository = $repo; entry = $cli }
+    agentart = [ordered]@{
+        version = '2.0.0-dev'
+        repository = $repo
+        entry = $cli
+        skill = Join-Path $repo '.agents/skills/agentart/SKILL.md'
+    }
     powershell = $PSVersionTable.PSVersion.ToString()
     blender = [ordered]@{ required = "$AgentArtBlenderVersion LTS"; available = $false; version = $null }
     capabilities = $caps

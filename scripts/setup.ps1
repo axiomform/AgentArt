@@ -1,7 +1,7 @@
 #Requires -Version 7.0
 <#
 .SYNOPSIS
-Prepare this checkout and install the agentart command for the current user.
+Prepare this checkout and install the agentart command and Codex skill for the current user.
 .EXAMPLE
 ./scripts/setup.ps1 -BlenderPath 'D:/Tools/Blender/blender.exe'
 .EXAMPLE
@@ -11,6 +11,7 @@ Prepare this checkout and install the agentart command for the current user.
 param(
     [string] $BlenderPath,
     [switch] $Local,
+    [switch] $NoSkill,
     [string] $BinDirectory
 )
 
@@ -43,6 +44,16 @@ exit `$LASTEXITCODE
     if (!$BinDirectory) {
         $other = Get-Command agentart -ErrorAction Ignore
         if ($other -and $other.Source -ne $shim) { throw "Another agentart command is active at '$($other.Source)'. Use -Local." }
+    }
+    if (!$NoSkill) {
+        $codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.codex' }
+        $skill = Join-Path $codexHome 'skills/agentart'
+        $source = [IO.Path]::GetFullPath("$PSScriptRoot/../.agents/skills/agentart")
+        if (![IO.File]::Exists("$source/SKILL.md")) { throw "Missing AgentArt skill in '$source'." }
+        $existing = Get-Item -LiteralPath $skill -Force -ErrorAction Ignore
+        if ($existing -and (!$existing.LinkType -or $existing.Target -ne $source)) {
+            throw "Another skill exists at '$skill'. Use -NoSkill to leave it alone."
+        }
     }
 }
 
@@ -77,3 +88,12 @@ if (!$BinDirectory) {
     if ($bin -notin $env:PATH.Split($separator)) { $env:PATH += "$separator$bin" }
 }
 Write-Host "Installed '$shim' for '$cli'."
+if (!$NoSkill) {
+    if (!$existing) {
+        # A junction follows updates in the trusted checkout and needs no Windows symlink privilege.
+        [void][IO.Directory]::CreateDirectory((Split-Path -Parent $skill))
+        $type = if ($IsWindows) { 'Junction' } else { 'SymbolicLink' }
+        [void](New-Item -ItemType $type -Path $skill -Target $source)
+    }
+    Write-Host "Linked the AgentArt skill at '$skill'."
+}

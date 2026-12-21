@@ -6,6 +6,7 @@ $engine = (Resolve-Path "$PSScriptRoot/..").Path
 $exe = & "$engine/scripts/blender.ps1" -BlenderPath $BlenderPath
 $temp = Join-Path ([IO.Path]::GetTempPath()) "AgentArt-Setup-$([guid]::NewGuid().ToString('N'))"
 $oldPath = $env:PATH
+$oldCodexHome = $env:CODEX_HOME
 
 function Test-SetupFailure([scriptblock] $Action, $Expected) {
     try { & $Action } catch {
@@ -20,7 +21,9 @@ try {
     $repo = [IO.Directory]::CreateDirectory("$temp/构建 'A'").FullName
     $bin = Join-Path $temp 'Test Bin'
     $cwd = [IO.Directory]::CreateDirectory("$temp/empty").FullName
-    Copy-Item -LiteralPath "$engine/scripts","$engine/src" -Destination $repo -Recurse
+    $env:CODEX_HOME = Join-Path $temp 'Test Codex'
+    $skill = Join-Path $env:CODEX_HOME 'skills/agentart'
+    Copy-Item -LiteralPath "$engine/scripts","$engine/src","$engine/.agents" -Destination $repo -Recurse
     $setup = Join-Path $repo 'scripts/setup.ps1'
     $cli = Join-Path $repo 'scripts/agentart.ps1'
     $config = Join-Path $repo 'Build/BlenderPath.txt'
@@ -30,17 +33,29 @@ try {
 
     & $setup -Local -BlenderPath $exe
     if ($oldPath -ne $env:PATH -or [IO.File]::ReadAllText($config) -ne $exe) { throw 'Local setup failed.' }
+    if (Test-Path -LiteralPath $skill) { throw 'Local setup installed a user skill.' }
     Test-SetupFailure { & $setup -Local -BlenderPath (Get-Process -Id $PID).Path } 'Expected Blender'
     if ([IO.File]::ReadAllText($config) -ne $exe) { throw 'Bad runtime replaced working configuration.' }
     Test-SetupFailure { & "$repo/scripts/blender.ps1" -InstallDirectory $temp } 'Missing Blender'
 
+    [void][IO.Directory]::CreateDirectory($skill)
+    Test-SetupFailure { & $setup -BinDirectory $bin } 'Another skill'
+    if (Test-Path -LiteralPath $bin) { throw 'Skill conflict left a partial installation.' }
+    & $setup -BinDirectory $bin -NoSkill
+    if ([IO.Directory]::GetFileSystemEntries($skill).Length) { throw 'Modified a user skill.' }
+    [IO.Directory]::Delete($skill)
     & $setup -BinDirectory $bin
     & $setup -BinDirectory $bin
+    $instructions = Get-Content -LiteralPath "$skill/SKILL.md" -Raw
+    foreach ($link in [regex]::Matches($instructions, '\]\((references/[^)]+)\)')) {
+        if (![IO.File]::Exists((Join-Path $skill $link.Groups[1].Value))) { throw "Broken skill link $link." }
+    }
     $env:PATH = "$bin$([IO.Path]::PathSeparator)$oldPath"
     Push-Location -LiteralPath $cwd
     try {
         $doctor = & pwsh -NoProfile -Command 'agentart doctor -Json' | ConvertFrom-Json
         if ($LASTEXITCODE -or !$doctor.ok -or $doctor.agentart.repository -ne $repo -or
+            [IO.File]::ReadAllText($doctor.agentart.skill) -cne $instructions -or
             $doctor.blender.source -ne 'configured' -or $doctor.blender.path -ne $exe -or
             !$doctor.capabilities.glb -or !$doctor.capabilities.rendering -or
             !$doctor.capabilities.inspection -or !$doctor.capabilities.sessions) { throw 'Incomplete doctor probe.' }
@@ -55,6 +70,7 @@ try {
     if ([IO.File]::ReadAllText("$bin/agentart.ps1") -ne '# existing user script') { throw 'Overwrote a user file.' }
     Write-Host 'Verified setup, isolated Blender resolution, doctor, repeated installs and command forwarding.'
 } finally {
+    $env:CODEX_HOME = $oldCodexHome
     $env:PATH = $oldPath
     if ([IO.Directory]::Exists($temp) -and [IO.Path]::GetDirectoryName($temp) -eq
         [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetTempPath()) -and
