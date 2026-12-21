@@ -1,6 +1,6 @@
 ---
 name: git
-description: Apply this repository's Git conventions when planning, staging, committing, or reviewing changes. Covers commit timing, scope, message format, and amendments.
+description: Apply this repository's Git conventions when planning, staging, committing, pushing, or reviewing changes. Covers commit timing, scope, message format, amendments, and pushes.
 ---
 
 # Git commits
@@ -36,4 +36,5 @@ Validation:
 ## Amendments and remote operations
 
 - Prefer amending the latest commit only for a small correction to the same goal when the current task created that commit, it remains unpushed, and no new logical change has begun.
-- Push only when explicitly requested. Obtain explicit authorization before discarding work or rewriting history beyond the amendment described above.
+- After validation, you may push completed changes to the current branch's configured upstream unless the user asks to keep them local. Review the outgoing commits and use a normal fast-forward push so consumers such as AgentMMO can fetch the tested revision.
+- Obtain explicit authorization before force-pushing, discarding work, or rewriting history beyond the amendment described above.
