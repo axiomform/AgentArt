@@ -50,6 +50,39 @@ the atlas are warnings. Check `report["errors"]` before using the model.
 Mount matrices use mesh space and socket matrices are relative to bone
 heads. Inspection leaves the construction mesh available for export.
 
+## Preview a model
+
+[render_preview](src/agentart/rendering.py) inspects the model and renders
+its bind pose in a temporary Blender scene. It returns the dictionary
+written to `Report.json`. If inspection finds errors it writes the report
+and raises `ValueError` before rendering. Check the report for warnings
+such as geometry outside a locked frame.
+
+```python
+from pathlib import Path
+from agentart.rendering import render_preview
+
+output = Path("Build/Preview")
+model = build()
+try:
+    report = render_preview(model, output, size=512)
+    render_preview(model, output / "Clay", clay=True, frame_from=output / "Report.json")
+finally:
+    model.mesh.free()
+```
+
+The default `standard` layout shows the front from +Z, a three-quarter
+view, the side from +X and the back. Use `layout="overview"` for a plan
+with +Z up and three elevated views. Each view fits the projected mesh.
+`frame_from` reuses all four targets, scales and light placements from
+the same layout. Each transparent PNG is `size` pixels square (128–2048).
+The labelled sheet `Preview.png` is twice that size on each axis.
+
+Pass a variant key as `variant` to use that atlas for base color, or
+`clay=True` to inspect shape under a matte material. The studio lights,
+emission strength and color management belong to the preview scene.
+Use the host project to check its final shading and animation.
+
 ## Export a model
 
 Pass the destination FBX path in an existing directory and the model to

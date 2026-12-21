@@ -13,8 +13,10 @@ pwsh -File scripts/verify.ps1
 ```
 
 [Verification](scripts/verify.ps1) compares the FBX and PNG bytes from
-two separate Blender processes under `Build/Verification/`. Repeat after
-changing the engine. The [FBX exporter](src/agentart/export.py) fixes the
+two separate Blender processes under `Build/Verification/`. It also
+[checks diagnostics](tests/test_inspection.py) and [renders a test model](tests/test_rendering.py)
+to check atlas orientation, framing and export after preview. Repeat
+after changing the engine. The [FBX exporter](src/agentart/export.py) fixes the
 timestamp and object IDs using Blender internals. Recheck those hooks when
 upgrading Blender.
 

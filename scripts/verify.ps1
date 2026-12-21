@@ -24,3 +24,5 @@ foreach ($name in 'Post', 'Hinge', 'Arm') {
     }
 }
 Write-Host 'Verified static and skinned FBX and texture exports.'
+& $launcher -BlenderPath $BlenderPath -Script (Join-Path $PSScriptRoot '../tests/test_rendering.py') `
+    -ScriptArgs (Join-Path $root 'Preview')

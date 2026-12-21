@@ -52,7 +52,7 @@ if ($LASTEXITCODE -ne 0 -or $report[0] -cne "Blender $version LTS") {
 if ($PSCmdlet.ParameterSetName -eq 'Run') {
     $entry = (Resolve-Path -LiteralPath $Script).Path
     $bootstrap = Join-Path $PSScriptRoot 'run.py'
-    & $blender --background --factory-startup --python-exit-code 1 --python $bootstrap -- $entry @ScriptArgs
+    & $blender --background --quiet --factory-startup --python-exit-code 1 --python $bootstrap -- $entry @ScriptArgs
     if ($LASTEXITCODE -ne 0) {
         throw "AgentArt failed for '$entry' with arguments '$ScriptArgs' (exit code $LASTEXITCODE)."
     }
