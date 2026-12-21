@@ -1,7 +1,9 @@
 #Requires -Version 7.0
 <#
 .SYNOPSIS
-Inspect, export or preview a Python recipe with the pinned Blender runtime.
+Manage creative sessions or inspect, export or preview a Python recipe.
+.EXAMPLE
+./scripts/agentart.ps1 session new CrystalSword -Brief 'A blue crystal sword' -Json
 .EXAMPLE
 ./scripts/agentart.ps1 inspect ./tests/build.py -Entry post
 .EXAMPLE
@@ -12,27 +14,62 @@ Inspect, export or preview a Python recipe with the pinned Blender runtime.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory, Position = 0)]
-    [ValidateSet('inspect', 'export', 'preview')]
+    [ValidateSet('inspect', 'export', 'preview', 'session')]
     [string] $Command,
-    [Parameter(Mandatory, Position = 1)]
+    [Parameter(Position = 1)]
+    [string] $Target,
+    [Parameter(Position = 2)]
+    [string] $SessionPath,
+    [Parameter(Position = 3)]
+    [string] $First,
+    [Parameter(Position = 4)]
+    [string] $Second,
     [string] $Recipe,
     [string] $Entry = 'build',
     [string] $ImportRoot,
     [string] $OutputDirectory,
-    [ValidateSet('glb')]
     [string] $Format,
     [switch] $Glb,
-    [ValidateSet('standard', 'overview')]
     [string] $Layout = 'standard',
-    [ValidateRange(128, 2048)]
-    [int] $Size = 512,
+    [string] $Size = '512',
     [string] $FrameFrom,
     [string] $Variant,
     [switch] $Clay,
-    [string] $BlenderPath
+    [string] $BlenderPath,
+    [string] $Root,
+    [string] $Brief,
+    [string] $Message,
+    [string] $Revision,
+    [switch] $Reframe,
+    [switch] $DefaultMaterial,
+    [switch] $Backup,
+    [switch] $Json,
+    [Parameter(ValueFromRemainingArguments)]
+    [string[]] $Unexpected
 )
 
 $ErrorActionPreference = 'Stop'
+if ($Command -eq 'session') {
+    $result = & "$PSScriptRoot/sessions/command.ps1" $Target.ToLowerInvariant() $PSBoundParameters
+    if ($Json) {
+        ConvertTo-Json -InputObject $result -Depth 50 -Compress
+    } else {
+        & "$PSScriptRoot/sessions/display.ps1" $result
+    }
+    if (!$result.ok) { exit 1 }
+    exit 0
+}
+
+if ($Unexpected) { throw "Unexpected arguments: $Unexpected." }
+foreach ($parameter in 'SessionPath','First','Second','Root','Brief','Message','Revision','Reframe','DefaultMaterial','Backup','Json') {
+    if ($PSBoundParameters.ContainsKey($parameter)) { throw "Unexpected parameter '$parameter' for $Command." }
+}
+if ($Target -and !$Recipe) { $Recipe = $Target }
+elseif (!$Recipe -or $Target) { throw 'Specify one recipe.' }
+if ($Format -and $Format -ne 'glb') { throw 'Expected -Format glb.' }
+if ($Layout -notin 'standard', 'overview' -or [int]$Size -lt 128 -or [int]$Size -gt 2048) {
+    throw 'Expected standard or overview and a view size between 128 and 2048.'
+}
 $arguments = @(
     $Command.ToLowerInvariant()
     (Resolve-Path -LiteralPath $Recipe).Path
@@ -48,7 +85,7 @@ if ($PSBoundParameters.ContainsKey('Layout')) {
     $arguments += '--layout', $Layout.ToLowerInvariant()
 }
 if ($PSBoundParameters.ContainsKey('Size')) {
-    $arguments += '--size', $Size
+    $arguments += '--size', [int]$Size
 }
 if ($ImportRoot) {
     $arguments += '--import-root', (Resolve-Path -LiteralPath $ImportRoot).Path

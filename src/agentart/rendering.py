@@ -141,8 +141,10 @@ def _render(scene, lights, mesh, directory, size, layout, frames, warnings):
 
 
 def render_preview(model: Model, directory: Path, *, name=None, size=512, layout="standard", variant=None,
-                   clay=False, frame_from=None, glb=False):
+                   clay=False, frame_from=None, glb=False, _progress=None):
     """Write views, a sheet, a report and optionally a textured Model.glb from one inspection."""
+    if _progress:
+        _progress("inspect")
     if layout not in LAYOUTS:
         raise ValueError(f"Expected one of {list(LAYOUTS)}, got '{layout}'")
     if not isinstance(size, int) or not 128 <= size <= 2048:
@@ -157,7 +159,11 @@ def render_preview(model: Model, directory: Path, *, name=None, size=512, layout
         frames = previous["views"]
     with staged_outputs(model, directory, name=name) as (report, mesh, work):
         if glb:
+            if _progress:
+                _progress("export")
             write_glb(work / "Model.glb", model, mesh, report, variant=variant)
+        if _progress:
+            _progress("render")
         with preview_scene(mesh, model, variant=variant, clay=clay) as (scene, lights):
             views = _render(scene, lights, mesh, work, size, LAYOUTS[layout], frames, report["warnings"])
         report["preview"] = dict(size=size, layout=layout, variant=variant, clay=clay,

@@ -21,6 +21,139 @@ after changing the engine. The [FBX exporter](src/agentart/export.py) fixes the
 timestamp and object IDs using Blender internals. Recheck those hooks when
 upgrading Blender.
 
+The [session tests](tests/test_sessions.ps1) use temporary workspaces and
+standalone recipes. The optional [AgentMMO checks](tests/test_session_host.ps1)
+use this checkout's engine for shield framing, staff mounts, character color
+variants and a courtyard overview. They also run the host generator with
+`--check` for all 13 targets. No host is needed for the default suite.
+
+```powershell
+pwsh -File scripts/verify.ps1 -AgentMMORoot ../AgentMMO
+```
+
+## Continue a creative session
+
+Use one workspace per model. `session new` returns a unique path even when
+names match. Without `-Root` the workspace lives under
+`%TEMP%/AgentArt/Sessions` and may be cleared. Specify a persistent root
+to retain the entire history. Edit the working `model.py` and keep goals,
+constraints, decisions and next steps in `Brief.md`. A new session includes
+a runnable `build()` template. Alternatively, copy a trusted single-file
+recipe with `-Recipe` and choose its zero-argument function with `-Entry`.
+
+This example uses the [crystal sword](tests/crystal_sword.py) to keep the
+first guard and the second color. Run it from the repository root using a
+fresh save destination.
+
+```powershell
+$aa = './scripts/agentart.ps1'
+$new = & $aa session new CrystalSword -Root ./Build/Sessions -Brief 'Keep the slim blade' `
+    -Recipe ./tests/crystal_sword.py -Entry sword -Json | ConvertFrom-Json
+$s = $new.session_path
+& $aa session build $s -Message 'First proportions'
+$draft = [IO.File]::ReadAllText($new.source)
+[IO.File]::WriteAllText($new.source, $draft.Replace('WIDTH = 0.67', 'WIDTH = 0.737'))
+& $aa session build $s -Variant Ice -Message 'Widen the guard and brighten the crystal'
+& $aa session compare $s 1 2
+& $aa session restore $s 1
+& $aa session build $s -Variant Ice -Message 'Original guard with the ice color'
+& $aa session history $s
+& $aa session save $s -Revision 2 -OutputDirectory ./Build/SelectedSword
+& $aa session status ./Build/SelectedSword -Json
+```
+
+### Resume in a new process
+
+`session list [-Root <directory>]` reads only immediate workspace manifests.
+Use the returned `session_path` and brief to identify the work. For a known
+path, start with `session status <path> -Json` and read the returned `brief`
+and `source` files. Only `build` starts Blender. Use `-BlenderPath` on each
+build for a non-default installation. Other commands never run a recipe.
+
+| Field | Meaning |
+| --- | --- |
+| `current` | Baseline for the draft, next parent and default framing. Initially null. |
+| `latest` | Highest committed number, unchanged by restore. |
+| `dirty` | The source differs from the baseline or has never been built. Editing the brief alone keeps a clean draft clean. |
+| `last_attempt` | Build ID, status, frozen input hashes and settings, plus the revision or failure stage and diagnostics. |
+| `current_preview`, `artifacts` | Absolute paths for the current successful baseline. They can predate an edit or a failed attempt. |
+| `dependencies`, `disk_bytes` | Project binding and drift warnings, and total workspace size. History is never pruned. |
+
+Every command accepts `-Json`. Standard output contains one object with
+`ok`, `command` and command-specific fields. A failed command exits nonzero
+with `code` and `error`. A successful status query can describe a failed
+build. Check `last_attempt.status` and read `last_attempt.diagnostics` before
+editing the draft. A failed build returns no successful artifacts.
+
+### Build, compare and restore
+
+- `build` freezes the two working files and settings, then uses the combined
+  `preview -Glb` path once. A successful result includes `revision`, `parent`,
+  `warnings`, `dirty`, `artifacts` and `log`. Edits made during rendering stay
+  in the draft. Rebuilding identical source is allowed.
+- The first build uses automatic framing, `standard` and 512 pixels per view.
+  Later builds inherit the current revision's layout, size and material.
+  Override with `-Size` (128–2048) and one of `-Variant <key>`, `-Clay` or
+  `-DefaultMaterial`. Clay affects only images. Use `-FrameFrom <number>`
+  to lock to a different revision or `-Reframe` to fit anew. Switching
+  layouts requires `-Reframe`.
+- `compare <path> A B` places saved sheets side by side using Windows
+  System.Drawing. `Comparison.json` records **B minus A** in metres, mesh
+  and GLB counts, materials, rigging, attachments, warnings and source
+  equality. Paths inside this report are relative to the workspace.
+  Check `framing.comparable` and `framing.reasons` before judging proportions.
+  Layouts, view order and sizes must match, all target coordinates, scales
+  and spans must agree within absolute or relative tolerance 1e-6, and
+  neither model may extend outside the frame.
+- `restore <path> N` restores the source and settings while keeping the live
+  brief and later versions. Use `-Backup` to preserve unbuilt edits under
+  `backups/` before switching. `history` shows parents, messages, timestamps,
+  metrics and warnings, including errors for any damaged snapshots.
+
+### Save a version and rebind host imports
+
+`save` requires a revision and a new destination outside the source.
+It verifies a sibling copy before renaming it into place. The new workspace
+starts at revision 1 with its own ID, the selected source, brief and unchanged
+artifacts. `origin` identifies the original session and revision. Other
+versions, the live draft and build logs stay in the source workspace.
+
+```powershell
+$art = (Resolve-Path ../AgentMMO/Client/Art).Path
+$staff = & $aa session new Staff -ImportRoot $art -Recipe "$art/assets/player_equipment.py" `
+    -Entry staff -Json | ConvertFrom-Json
+& $aa session build $staff.session_path
+& $aa session save $staff.session_path -Revision 1 -OutputDirectory ./Build/SavedStaff
+& $aa session build ./Build/SavedStaff -ImportRoot $art
+```
+
+The loader searches the engine, frozen recipe directory and host import
+root in that order. Use trusted Python only. Workspace isolation does not
+restrict file access. The host binding is local and a successful
+`build -ImportRoot` updates it. A saved workspace retains the relative
+import position, Git commit and dirty flag when available, and needs an
+explicit rebind before rebuilding. Missing Git information is unknown.
+External modules, data, local edits and random inputs are outside the
+snapshot. Existing versions remain viewable and exportable without the host.
+
+### Workspace format and recovery
+
+[Session storage](scripts/sessions/storage.ps1) uses a schema 1 `Session.json`
+index. Each committed number selects `revisions/0001/` or its numbered
+equivalent and pins the SHA-256 of its schema 1 `Revision.json`. This manifest
+records the parent, UTC timestamp, message, settings, environment and hashes
+of `model.py`, `Brief.md`, the [v2 report](API.md#export-a-glb), `Model.glb`,
+`Preview.png` and the four PNGs listed by `preview.views`. Treat these files
+as read-only. Rigged GLBs are static bind-pose snapshots.
+
+Build attempts keep inputs, logs and diagnostics under `attempts/<id>/`.
+Only a successful, verified snapshot is moved into `revisions/` and published
+by atomic index replacement. Writers acquire an exclusive workspace lock.
+On `busy`, wait for the other writer. Readers can still access committed
+versions. The next writer reports `recovery` after isolating unpublished
+directories or reconciling an interrupted restore against the draft hash.
+Comparisons are disposable and can be regenerated under `comparisons/`.
+
 ## Inspect, export or preview a recipe
 
 Use the [command script](scripts/agentart.ps1) to run a trusted Python
