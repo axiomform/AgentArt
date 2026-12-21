@@ -34,11 +34,32 @@ foreach ($file in 'Arm.fbx', 'ArmBaseColor.png', 'ArmMetallicSmoothness.png') {
 }
 & $launcher -BlenderPath $BlenderPath -Script (Join-Path $PSScriptRoot '../tests/test_rendering.py') `
     -ScriptArgs (Join-Path $root 'Preview')
+$command = Join-Path $PSScriptRoot 'agentart.ps1'
 $output = Join-Path $root 'Command'
-& (Join-Path $PSScriptRoot 'agentart.ps1') preview $test -Entry arm -BlenderPath $BlenderPath `
-    -OutputDirectory $output -Size 128
+& $command preview $test -Entry arm -BlenderPath $BlenderPath -OutputDirectory $output -Size 128 -Glb
 $report = Get-Content -LiteralPath (Join-Path $output 'Report.json') -Raw | ConvertFrom-Json
 if ($report.name -ne 'build-arm' -or $report.rigging.sockets.Grip.parent -ne 'Hand.L' -or
+    $report.schema_version -ne 2 -or !$report.export.bind_pose_snapshot -or $report.export.skinned -or
+    $report.artifacts.glb -ne 'Model.glb' -or $report.artifacts.preview -ne 'Preview.png' -or
+    $report.export.bytes -ne (Get-Item -LiteralPath (Join-Path $output 'Model.glb')).Length -or
     $report.preview.size -ne 128 -or -not (Test-Path -LiteralPath (Join-Path $output 'Preview.png'))) {
     throw "Unexpected preview for the arm recipe in '$output'."
 }
+foreach ($action in 'inspect', 'export') {
+    $output = Join-Path $root "Command $action"
+    $options = if ($action -eq 'export') { @{ Format = 'glb' } } else { @{} }
+    & $command $action $test -Entry post -BlenderPath $BlenderPath -OutputDirectory $output @options
+    $report = Get-Content -LiteralPath (Join-Path $output 'Report.json') -Raw | ConvertFrom-Json
+    if ($report.name -ne 'build-post' -or $report.errors.Count -or $report.preview -or
+        $report.geometry.triangles -ne 32 -or $report.rigging.mounts.Top[1][3] -ne 1) {
+        throw "Unexpected $action report for the post recipe."
+    }
+    if ($action -eq 'inspect' -and ($report.export -or $report.artifacts.glb)) {
+        throw 'Inspection unexpectedly exported a model.'
+    }
+    if ($action -eq 'export' -and ($report.export.triangles -ne 32 -or $report.export.embedded_textures -ne 2 -or
+        $report.artifacts.glb -ne 'Model.glb' -or !(Test-Path -LiteralPath (Join-Path $output 'Model.glb')))) {
+        throw 'Missing or incomplete GLB for the post recipe.'
+    }
+}
+Write-Host 'Verified recipe inspection, export and combined preview commands.'
