@@ -22,7 +22,9 @@ When delivering the finished model, include `-Glb` with `preview`, then run
 `& $aa view $scratch -Json` after success and [open the interactive preview](../SKILL.md#interactive-preview).
 An inspection alone has no model to display.
 
-For experiments, copy a single trusted recipe into a new session. For example,
+For repeated edits or live comparisons, copy a trusted recipe into one session.
+Keep using its working source, `session build` and `view $s` for each revision.
+For example,
 given a project with a staff builder and an ignored scratch root:
 
 ```powershell

@@ -10,6 +10,7 @@
   <script type="module" src="./viewer.js"></script>
 </head>
 <body>
+  <div>
   <header>
     <svg class="logo" viewBox="0 0 28 30" aria-hidden="true">
       <path d="M14 1 26 8 14 15 2 8Z" fill="#92f1da"/>
@@ -19,6 +20,10 @@
     <strong>AgentArt</strong>
     <h1 id="name">模型预览</h1>
     <span class="tag" id="revision" hidden></span>
+    <button type="button" id="mounts" title="显示模型挂点" aria-label="挂点" aria-pressed="false" hidden>
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>
+      <span>挂点</span>
+    </button>
     <button type="button" id="sheet" title="查看 Blender 四视图" aria-label="查看四视图" hidden>
       <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.3"/><rect x="14" y="3" width="7" height="7" rx="1.3"/><rect x="3" y="14" width="7" height="7" rx="1.3"/><rect x="14" y="14" width="7" height="7" rx="1.3"/></svg>
       <span>四视图</span>
@@ -27,12 +32,34 @@
       <svg viewBox="0 0 24 24"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/></svg>
     </button>
   </header>
+  <section id="history" aria-label="版本历史" hidden>
+    <button type="button" id="follow" title="跟随会话当前版本" aria-pressed="true"></button>
+    <div id="revisions">
+      <label id="baseline" hidden>
+        <b>A</b><select id="a" aria-label="对比版本 A"></select>
+        <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+      </label>
+      <label>
+        <b id="current-label" hidden>B</b><select id="b" aria-label="查看版本 B"></select>
+        <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+      </label>
+    </div>
+    <button type="button" id="compare" aria-pressed="false" disabled>
+      <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 2v20"/></svg>
+      <span>对比</span>
+    </button>
+  </section>
+  </div>
 
   <main data-background="slate">
     <div id="stage">
       <canvas id="viewport" aria-label="三维模型。左键旋转，右键平移，滚轮缩放"></canvas>
+      <span id="label-a" class="pane-label"></span>
+      <span id="label-b" class="pane-label"></span>
+      <div id="markers" hidden></div>
     </div>
     <div id="status" role="status">正在载入模型…</div>
+    <div id="notice" role="status" hidden></div>
     <div id="tools" hidden>
       <div class="panel" id="views" role="group" aria-label="视角">
         <button type="button" data-view="free" aria-pressed="true" title="自由视角">
@@ -91,19 +118,26 @@
   </main>
 
   <footer>
-    <span title="三角面数量"><svg viewBox="0 0 24 24"><path d="m12 4 10 16H2Z"/></svg><span id="triangles">—</span></span>
-    <span title="宽 × 高 × 深"><svg viewBox="0 0 24 24"><path d="M2 16 16 2l6 6L8 22Zm4-4 3 3m1-7 2 2m2-6 3 3"/></svg><span id="dimensions">—</span></span>
+    <div id="summary" aria-live="polite"></div>
     <span id="pose" hidden>静态绑定姿势</span>
+    <button type="button" id="inspect" hidden>详情</button>
     <span class="hint">左键旋转 <b>·</b> 右键平移 <b>·</b> 滚轮缩放</span>
   </footer>
 
-  <dialog aria-label="Blender 四视图">
+  <dialog id="sheets" aria-label="Blender 四视图">
     <form method="dialog">
       <button aria-label="关闭四视图" title="关闭 (Esc)">
         <svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg>
       </button>
     </form>
-    <img alt="Blender 四视图">
+    <div id="images"></div>
+  </dialog>
+  <dialog id="details" aria-label="模型详情">
+    <form method="dialog"><button aria-label="关闭详情" title="关闭 (Esc)">
+      <svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg>
+    </button></form>
+    <h2>模型详情</h2>
+    <div id="metrics"></div>
   </dialog>
 </body>
 </html>

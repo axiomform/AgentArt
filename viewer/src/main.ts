@@ -1,220 +1,122 @@
+import { loadAsset } from './assets.ts'
+import { describe } from './inspection.ts'
+import { createStage } from './stage.ts'
 import {
-  Box3, LoadingManager, MathUtils, NeutralToneMapping, OrthographicCamera,
-  Scene, SRGBColorSpace, Vector3, WebGLRenderer,
-} from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { dimensionsLabel, directions, measure, unitsPerPixel, type View } from './framing.ts'
-import { drawAxes, studioFloor, studioLighting, surfaceModes, type Lighting, type Mode } from './studio.ts'
-
-interface ModelInfo {
-  name: string
-  revision: number | null
-  dimensions: { width: number, height: number, depth: number } | null
-  triangles: number | null
-  bind_pose: boolean
-  overview: boolean
-  preview: boolean
-}
+  modelSlots, resource, revisionPath, select, type ModelInfo, type Selection, type Session,
+} from './session.ts'
 
 const element = (id: string) => document.getElementById(id)!
-const viewport = element('viewport') as HTMLCanvasElement
-const axes = element('axes') as HTMLCanvasElement
+const historyBar = element('history')
+const follow = element('follow')
+const compare = element('compare') as HTMLButtonElement
+const a = element('a') as HTMLSelectElement
+const b = element('b') as HTMLSelectElement
+const notice = element('notice')
 const status = element('status')
-const tools = element('tools')
-const dialog = document.querySelector('dialog')!
-const fullscreen = element('fullscreen')
-let info: ModelInfo | undefined
-
-async function resource(path: string) {
-  const response = await fetch(path)
-  if (!response.ok) throw new Error('无法读取模型资源，请重新运行 agentart view。')
-  return response
-}
-
-function pressed(group: string, value: string) {
-  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-' + group + ']')) {
-    button.setAttribute('aria-pressed', String(button.dataset[group] === value))
-  }
-}
-
-function showStats(meta: ModelInfo, bounds?: Box3, count?: number) {
-  const dims = meta.dimensions
-  const size = dims ? [dims.width, dims.height, dims.depth] : bounds?.getSize(new Vector3()).toArray()
-  const triangles = meta.triangles ?? count
-  if (size) element('dimensions').textContent = dimensionsLabel(size)
-  if (triangles) element('triangles').textContent = triangles.toLocaleString('zh-CN') + ' 三角面'
-}
+const slots = modelSlots(loadAsset)
+let first: ModelInfo
+let session: Session
+let selected: Selection
+let displayed: Selection | undefined
+let show: ReturnType<typeof createStage>
+let offline = false
+let loading = false
+let failed = ''
 
 function unavailable(error: unknown) {
   console.error(error)
-  tools.hidden = true
+  element('tools').hidden = true
   status.hidden = false
   status.textContent = error instanceof Error ? error.message : '无法显示三维模型'
-  if (info?.preview) {
+  if (first?.preview) {
     const img = new Image()
     img.alt = 'Blender 四视图'
-    img.src = './Preview.png'
+    img.src = displayed ? revisionPath(displayed.b) + 'Preview.png' : './Preview.png'
     status.append(img)
   }
 }
 
-async function openModel(meta: ModelInfo) {
-  const context = viewport.getContext('webgl2', { alpha: true, antialias: true })
-  if (!context) throw new Error('当前环境不支持 WebGL 2，请换用支持硬件加速的浏览器。')
-  const renderer = new WebGLRenderer({ canvas: viewport, context, alpha: true, antialias: true })
-  renderer.outputColorSpace = SRGBColorSpace
-  renderer.toneMapping = NeutralToneMapping
-  viewport.addEventListener('webglcontextlost', () => unavailable(new Error('图形上下文已丢失，请刷新页面。')))
+function updateNotice() {
+  const state = session?.status
+  const message = offline ? '暂时无法同步会话，正在重试。若链接已失效，请重新运行 agentart view。'
+    : loading && displayed ? '正在载入版本…'
+    : failed || (state === 'failed' ? '上次构建失败，仍显示已发布的版本。'
+      : state === 'running' ? '正在构建新版本…' : '')
+  notice.hidden = !message
+  notice.textContent = message
+  notice.classList.toggle('warning', Boolean(offline || failed || state === 'failed'))
+}
 
-  const manager = new LoadingManager()
-  manager.setURLModifier(url => {
-    if (!url.startsWith('blob:') && !url.startsWith('data:')) throw new Error('请使用内嵌资源的 GLB 模型。')
-    return url
-  })
-  const buffer = await (await resource('./Model.glb')).arrayBuffer()
-  const model = await new GLTFLoader(manager).parseAsync(buffer, '')
-  const root = model.scene
-  const scene = new Scene()
-  const camera = new OrthographicCamera()
-  const controls = new OrbitControls(camera, viewport)
-  controls.minZoom = 0.1
-  controls.maxZoom = 20
-  controls.rotateSpeed = 0.65
-  controls.autoRotateSpeed = 1.5
-
-  const initial = meta.overview ? new Vector3(0.7, 1.45, -1) : directions.free
-  let frame = measure(root, initial)
-  const bounds = new Box3().setFromObject(root, true)
-  showStats(meta, bounds, frame.triangles)
-  const floor = studioFloor(bounds)
-  const lighting = studioLighting(renderer, scene, camera)
-  const setMode = surfaceModes(root)
-  lighting('studio')
-  scene.add(root, floor)
-
-  let requested = false
-  let last = 0
-  let active: View = 'free'
-  const direction = new Vector3()
-  function invalidate() {
-    if (!requested) requestAnimationFrame(render)
-    requested = true
-  }
-  function render(now: number) {
-    requested = false
-    if (controls.autoRotate) {
-      controls.update(Math.min((now - last) / 1000, .1))
-      invalidate()
-    }
-    last = now
-    renderer.render(scene, camera)
-    drawAxes(axes, camera.matrixWorldInverse)
-    if (active !== 'free' && camera.getWorldDirection(direction).dot(directions[active]) > -.99999) {
-      active = 'free'
-      pressed('view', active)
+function historyOptions() {
+  for (const menu of [a, b]) {
+    menu.replaceChildren()
+    for (const r of [...session.revisions].reverse()) {
+      const message = r.unavailable ? '不可用' : r.message || '未填写说明'
+      const option = new Option('R' + r.number + ' · ' + message, String(r.number))
+      option.disabled = Boolean(r.unavailable)
+      if (r.unavailable) option.dataset.unavailable = 'true'
+      option.title = message
+      menu.add(option)
     }
   }
+  compare.disabled = session.revisions.filter(r => !r.unavailable).length < 2
+  compare.title = compare.disabled ? '发布两个版本后可对比' : '同步视角对比两个版本'
+}
 
-  // Keep the model between the two floating toolbars, including when the
-  // appearance controls wrap onto a second row in the Codex side pane.
-  function resize() {
-    const { width, height, top } = viewport.getBoundingClientRect()
-    const upper = element('views').getBoundingClientRect().bottom - top
-    const lower = element('appearance').getBoundingClientRect().top - top
-    const side = element('navigation').getBoundingClientRect().width + 12
-    const unit = unitsPerPixel(frame.extent, width - 2 * side, lower - upper)
-    const center = (upper + lower) / 2
-    camera.left = -width * .5 * unit
-    camera.right = width * .5 * unit
-    camera.top = center * unit
-    camera.bottom = (center - height) * unit
-    camera.updateProjectionMatrix()
-    renderer.setPixelRatio(MathUtils.clamp(window.devicePixelRatio, 1.5, 2))
-    renderer.setSize(width, height, false)
-    invalidate()
+function updateMenu() {
+  const split = selected.a !== null
+  historyBar.hidden = false
+  historyBar.classList.toggle('comparing', split)
+  element('baseline').hidden = element('current-label').hidden = !split
+  compare.setAttribute('aria-pressed', String(split))
+  compare.querySelector('span')!.textContent = split ? '结束对比' : '对比'
+  follow.setAttribute('aria-pressed', String(selected.follow))
+  follow.textContent = (selected.follow ? '实时 R' : '跟随 R') + session.current
+  b.value = String(selected.b)
+  a.value = String(selected.a)
+  for (const option of Array.from(a.options)) {
+    option.disabled = option.value === b.value || !!option.dataset.unavailable
   }
+  for (const menu of [a, b]) menu.title = menu.selectedOptions[0]?.text ?? ''
+}
 
-  const spin = element('spin')
-  function rotate(enabled: boolean) {
-    controls.autoRotate = enabled
-    spin.setAttribute('aria-pressed', String(enabled))
-    invalidate()
+async function display(next: Selection) {
+  const previous = selected
+  selected = next
+  updateMenu()
+  if (loading && previous?.a === next.a && previous.b === next.b) return
+  if (!loading && displayed?.a === next.a && displayed.b === next.b) {
+    failed = ''
+    displayed = selected
+    updateNotice()
+    return
   }
-  function fit(eye: Vector3) {
-    rotate(false)
-    frame = measure(root, eye)
-    camera.near = frame.span * .01
-    camera.far = frame.span * 8
-    camera.zoom = 1
-    camera.position.copy(frame.target).addScaledVector(eye.clone().normalize(), frame.span * 3)
-    controls.target.copy(frame.target)
-    controls.update()
-    resize()
+  loading = true
+  failed = ''
+  updateNotice()
+  const paths = next.a === null ? [revisionPath(next.b)] : [revisionPath(next.a), revisionPath(next.b)]
+  try {
+    const assets = await slots(paths)
+    if (!assets) return // A newer request owns the UI.
+    displayed = selected
+    describe(assets, session)
+    show(assets)
+  } catch (error) {
+    console.error(error)
+    failed = '版本读取失败，请检查版本文件。'
+    if (displayed) {
+      selected = displayed
+      updateMenu()
+    } else unavailable(error)
   }
-  function fitCurrent() { fit(camera.position.clone().sub(controls.target)) }
-  function zoom(factor: number) {
-    camera.zoom = MathUtils.clamp(camera.zoom * factor, controls.minZoom, controls.maxZoom)
-    camera.updateProjectionMatrix()
-    invalidate()
-  }
-  controls.addEventListener('change', invalidate)
-  controls.addEventListener('start', () => rotate(false))
-  spin.onclick = () => rotate(!controls.autoRotate)
-  element('fit').onclick = fitCurrent
-  element('zoom-in').onclick = () => zoom(1.25)
-  element('zoom-out').onclick = () => zoom(.8)
-  window.addEventListener('keydown', event => {
-    if (dialog.open || event.ctrlKey || event.altKey || event.metaKey || event.target instanceof HTMLSelectElement) return
-    if (event.key.toLowerCase() === 'f') fitCurrent()
-  })
-  tools.addEventListener('click', event => {
-    const button = (event.target as Element).closest('button')
-    if (!button) return
-    const { view, mode, bg } = button.dataset
-    if (view) {
-      active = view as View
-      pressed('view', view)
-      fit(active === 'free' ? initial : directions[active])
-    }
-    if (mode) {
-      pressed('mode', mode)
-      setMode(mode as Mode)
-    }
-    if (bg) {
-      pressed('bg', bg)
-      document.querySelector('main')!.dataset.background = bg
-      floor.visible = bg !== 'black'
-    }
-    invalidate()
-  })
-  const selector = element('lighting') as HTMLSelectElement
-  selector.onchange = () => {
-    lighting(selector.value as Lighting)
-    invalidate()
-  }
-  tools.hidden = false
-  status.hidden = true
-  new ResizeObserver(resize).observe(element('stage'))
-  fit(initial)
+  loading = false
+  updateNotice()
 }
 
 async function start() {
-  info = await (await resource('./model.json')).json() as ModelInfo
-  document.title = info.name + ' · AgentArt'
-  element('name').textContent = element('name').title = info.name
-  if (info.revision) {
-    element('revision').hidden = false
-    element('revision').textContent = 'R' + info.revision
-  }
-  element('pose').hidden = !info.bind_pose
-  showStats(info)
-  if (info.preview) {
-    element('sheet').hidden = false
-    dialog.querySelector('img')!.src = './Preview.png'
-    element('sheet').onclick = () => dialog.showModal()
-    dialog.onclick = event => { if (event.target === dialog) dialog.close() }
-  }
+  first = await (await resource('./model.json')).json()
+  describe([{ meta: first, path: './' }])
+  const fullscreen = element('fullscreen')
   fullscreen.hidden = !document.fullscreenEnabled
   fullscreen.onclick = () => {
     if (document.fullscreenElement) void document.exitFullscreen()
@@ -224,12 +126,58 @@ async function start() {
     fullscreen.title = document.fullscreenElement ? '退出全屏' : '全屏'
     fullscreen.setAttribute('aria-label', fullscreen.title)
   }
+  if (!first.live) {
+    setInterval(() => {
+      if (!document.hidden) void fetch('./model.json', { method: 'HEAD' }).catch(() => {})
+    }, 60000)
+    show = createStage(undefined, unavailable)
+    const assets = await slots(['./'])
+    if (assets) {
+      describe(assets)
+      show(assets)
+    }
+    return
+  }
 
-  // Keep the read-only snapshot available while the user is inspecting it.
-  setInterval(() => {
-    if (!document.hidden) void fetch('./model.json', { method: 'HEAD' }).catch(() => {})
-  }, 60000)
-  await openModel(info)
+  compare.onclick = () => void display(select(session, selected, 'compare'))
+  follow.onclick = () => void display(select(session, selected, 'follow'))
+  a.onchange = () => void display(select(session, selected, { a: Number(a.value) }))
+  b.onchange = () => void display(select(session, selected, { b: Number(b.value) }))
+  let timer = 0
+  let polling = false
+  async function poll() {
+    if (polling) return
+    polling = true
+    clearTimeout(timer)
+    try {
+      const response = await resource('./state.json', AbortSignal.timeout(8000))
+      const index: Session = await response.json()
+      const changed = !session || session.current !== index.current || session.revisions.length !== index.revisions.length
+      session = index
+      offline = false
+      if (!show) show = createStage(session.session_id, unavailable)
+      if (changed) historyOptions()
+      // Retry a failed live update, but don't reset the menus or dismiss a
+      // history error every poll when the last good model is already current.
+      if (changed || !displayed || (failed && selected.follow && displayed.b !== index.current)) {
+        void display(select(session, selected))
+      }
+    } catch (error) {
+      if (session && !show) {
+        document.removeEventListener('visibilitychange', onVisibility)
+        unavailable(error)
+        return
+      }
+      offline = true
+    } finally {
+      polling = false
+      updateNotice()
+    }
+    timer = window.setTimeout(poll, document.hidden ? 30000 : 1500)
+  }
+  function onVisibility() { if (!document.hidden) void poll() }
+  document.addEventListener('visibilitychange', onVisibility)
+  await poll()
 }
 
 start().catch(unavailable)

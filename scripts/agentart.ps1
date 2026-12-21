@@ -14,6 +14,10 @@ Manage creative sessions, build recipes or view a finished model.
 ./scripts/agentart.ps1 preview ./tests/build.py -Entry hinge -Glb -OutputDirectory ./Build/Hinge
 .EXAMPLE
 ./scripts/agentart.ps1 view ./Build/Hinge -Json
+.EXAMPLE
+./scripts/agentart.ps1 view $sessionPath -Json
+.EXAMPLE
+./scripts/agentart.ps1 view $sessionPath -Revision 1 -Json
 #>
 [CmdletBinding()]
 param(

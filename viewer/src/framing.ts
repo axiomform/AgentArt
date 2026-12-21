@@ -11,7 +11,7 @@ export const directions = {
 }
 export type View = keyof typeof directions
 
-export function measure(root: Object3D, direction: Vector3) {
+export function measure(root: Object3D | Object3D[], direction: Vector3) {
   // Measure actual projected vertices, not the corners of a world-space box.
   // A narrow diagonal asset can otherwise occupy a tiny part of the viewport.
   const rotation = new Matrix4().lookAt(direction, new Vector3(), new Vector3(0, 1, 0))
@@ -19,8 +19,7 @@ export function measure(root: Object3D, direction: Vector3) {
   const box = new Box3()
   const point = new Vector3()
   let triangles = 0
-  root.updateMatrixWorld(true)
-  root.traverseVisible(mesh => {
+  function include(mesh: Object3D) {
     if (!(mesh instanceof Mesh)) return
     const positions = mesh.geometry.getAttribute('position')
     const matrix = new Matrix4().multiplyMatrices(inverse, mesh.matrixWorld)
@@ -28,7 +27,11 @@ export function measure(root: Object3D, direction: Vector3) {
       box.expandByPoint(mesh.getVertexPosition(i, point).applyMatrix4(matrix))
     }
     triangles += (mesh.geometry.index?.count ?? positions.count) / 3
-  })
+  }
+  for (const model of Array.isArray(root) ? root : [root]) {
+    model.updateMatrixWorld(true)
+    model.traverseVisible(include)
+  }
   const target = box.getCenter(new Vector3()).applyMatrix4(rotation)
   const extent = box.getSize(new Vector3())
   const span = extent.length()

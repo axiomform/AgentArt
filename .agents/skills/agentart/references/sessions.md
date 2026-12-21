@@ -36,5 +36,6 @@ if (!$saved.ok) { throw $saved.error }
 
 The new workspace starts at revision 1 with the selected version's settings,
 brief, source and artifacts. Its `origin` identifies the source version. Keep
-the original session for the complete history. Share the saved artifact paths.
+the original session for the complete history and the live viewer. Share the
+working session path for further edits alongside the saved artifact paths.
 See [project workflows](workflow.md) for host-dependent recipes.

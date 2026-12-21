@@ -54,11 +54,19 @@ export function surfaceModes(root: Object3D) {
     mesh.add(edges)
     return { mesh, material: mesh.material, edges }
   })
-  return (mode: Mode) => {
+  function apply(mode: Mode) {
     for (const part of parts) {
       part.edges.visible = mode === 'wire'
       part.mesh.material = mode === 'original' ? part.material : mode === 'clay' ? clay : fill
     }
+  }
+  return {
+    apply,
+    dispose() {
+      apply('original')
+      for (const { mesh, edges } of parts) mesh.remove(edges)
+      for (const material of [clay, fill, wire]) material.dispose()
+    },
   }
 }
 

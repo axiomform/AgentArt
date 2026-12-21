@@ -134,16 +134,40 @@ The original build, export and preview commands stay non-interactive.
 ./scripts/agentart.ps1 view Build/Examples/Lantern/Model.glb
 ```
 
-For a session use `agentart view $s` for the verified current revision,
-including after a restore, or select one explicitly.
+### Follow a working session
+
+Start the viewer once after the first successful build. Open the URL in
+the Codex browser and keep that tab while editing `$s/model.py`.
 
 ```powershell
-$viewer = & ./scripts/agentart.ps1 view $s -Revision 1 -Json | ConvertFrom-Json
+$viewer = & ./scripts/agentart.ps1 view $s -Json | ConvertFrom-Json
 if ($LASTEXITCODE -or !$viewer.ok) { throw $viewer.error }
 $viewer.url
+# After editing the recipe, publish another revision in the same workspace.
+./scripts/agentart.ps1 session build $s -Message 'Adjust proportions'
 ```
 
-- Each URL captures a single model. Run `view` again after editing.
+- **实时** follows the atomically published `current` revision, including
+  restores. The visible page checks every 1.5 seconds and refreshes on
+  returning to the tab. Failed builds leave the last good model visible.
+  Repeating `view $s` reuses the URL and process while the listener is
+  available. Keep using the working session after `session save`. Each
+  delivery copy starts an independent history.
+- Pick a historical revision to pause following. **跟随** returns to the
+  current revision. No browser action writes to the workspace. **对比**
+  starts with the selected version and its parent when available. Choose
+  any two versions. A stays fixed while B follows builds, unless a restore
+  makes them identical. Both panels use one camera and world scale.
+  **对比详情** shows B minus A and compares the selected texture digests.
+  Older reports without digests show unknown changes. Use `session compare`
+  for the full report and its GLB fallback.
+- Model changes preserve pan, orbit, zoom, projection scale, lighting,
+  background and display mode. The camera also survives a same-tab reload
+  when session storage is enabled. Press **F** to reframe both models.
+  **挂点** toggles mesh attachment labels. **详情** includes warnings.
+  **四视图** opens the Blender sheet for each selected version.
+- Use `agentart view $s -Revision 1` to serve only one pinned snapshot.
+  Export directories and standalone GLBs are also static snapshots.
   A build directory needs a successful v2 report declaring `Model.glb`.
   A standalone, self-contained GLB can be viewed without a report.
 - Drag to orbit, right-drag to pan and scroll to zoom. Press **F** to fit
@@ -152,12 +176,17 @@ $viewer.url
   footer lists triangles and width × height × depth. Rigged AgentArt
   exports are static. Use **四视图** to check the original Blender sheet
   when present. Browser lighting can differ from Blender or the game.
-- The [viewer process](scripts/viewer/server.ps1) reads the selected files
-  into memory and serves only its UI, summary, GLB and optional sheet
-  on a random loopback port under a unique path. No Blender, Node.js,
+- The [viewer process](scripts/viewer/server.ps1) serves the UI, summary,
+  GLB and optional sheet on a random loopback port under a unique path.
+  Live links also expose committed revision numbers, messages and times.
+  The browser requests resources by revision so an intervening build
+  cannot mix versions. The server checks snapshots on load and holds
+  at most two sets of model bytes. No Blender, Node.js,
   external assets or recipe execution are needed to view an export.
-  JSON includes `url`, `name`, `revision`, `process_id` and `idle_seconds`.
-  The visible tab keeps the process alive. Ten minutes without requests
+  JSON includes `url`, `name`, `revision`, `live`, `process_id` and `idle_seconds`.
+  A temporary receipt under `%TEMP%/AgentArt/Viewers` locates a live
+  listener for the same session, checkout and viewer build.
+  A live tab keeps the process alive. Ten minutes without requests
   ends the process. Reopen with `view` if the link has expired.
 
 ### Develop the viewer
@@ -176,8 +205,10 @@ Pop-Location
 pwsh -File tests/test_viewer.ps1
 ```
 
-The Node tests exercise framing and units. The [CLI tests](tests/test_viewer.ps1)
-exercise real snapshots and HTTP requests as part of `scripts/verify.ps1`.
+The Node tests exercise framing, camera persistence, history selection and
+out-of-order loads. The [CLI tests](tests/test_viewer.ps1) exercise real
+builds, failures, restores, URL reuse, expiry and HTTP route isolation
+as part of `scripts/verify.ps1`.
 
 ## Continue a creative session
 

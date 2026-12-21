@@ -22,7 +22,8 @@ existing GLB or preview-only request go straight to [interactive preview](#inter
   For throwaway work omit it and save the chosen version before delivery.
   Respect project scratch locations. Keep unrelated repositories clean.
 - For an existing piece, [resume from disk](references/sessions.md) before
-  making changes. A title alone need not identify a session.
+  making changes. Keep building the same working session across turns so the
+  user's viewer follows it. A title alone need not identify a session.
 - For an existing recipe or game style, follow [project workflows](references/workflow.md).
   Only execute trusted Python. A workspace isolates outputs, not code execution.
 
@@ -46,11 +47,11 @@ $s = $new.session_path
 3. **Open the actual image.** Use [visual review](references/visual-review.md)
    to decide what to change. Compare useful alternatives at the same framing.
    If a build says `dirty`, check what changed after it froze the draft.
-4. [Save the selected revision](references/sessions.md). **Automatically open
-   the [interactive preview](#interactive-preview) in the Codex in-app browser**
-   for the finished model before responding. Do this for new models, revisions
-   and one-off recipes. Skip intermediate test builds, failures and requests
-   for files only or no browser.
+4. **Open or reuse the [live preview](#interactive-preview) in the Codex in-app
+   browser** on the first successful model for review. Further builds and
+   restores refresh it automatically. Check the final revision before replying.
+   Skip browser actions for tests, failures, files-only or no-browser requests.
+   [Save the selected revision](references/sessions.md) separately for delivery.
 5. Hand back the local viewer link, preview image, self-contained GLB, editable
    recipe and session path for continuing, plus a comparison if helpful.
    Mention relevant warnings, dependencies and any static bind-pose limitation.
@@ -58,25 +59,33 @@ $s = $new.session_path
 
 ## Interactive preview
 
-Use the exact artifact selected for delivery. For a saved session use
-`$saved.session_path` (its revision is 1). In the original session use
-`view $s -Revision $chosen` to pin a specific successful revision.
-For a successful `preview -Glb` or `export` use the output directory.
-A standalone self-contained GLB path also works.
+For edits use the **working session** `$s` throughout. Keep its path for
+continuing. A delivery copy starts a new history at R1. Switch to a saved
+copy only when it is the workspace the user wants to edit.
 
 ```powershell
-$viewer = & $aa view $saved.session_path -Json | ConvertFrom-Json
+$viewer = & $aa view $s -Json | ConvertFrom-Json
 if ($LASTEXITCODE -or !$viewer.ok) { throw $viewer.error }
 $viewer.url
 ```
 
-Open the exact returned URL, including its trailing slash, in a **visible**
-in-app browser tab. With the CUA browser tool use
-`await cua.createBrowserTab("iab", url, { visible: true })`. Reuse this
-model's preview tab on subsequent edits by navigating it to the new URL.
-Check that the expected model renders and leave the tab open for the user
-(`await tab.markDeliverable()` when supported). The command itself only
-starts a read-only local server. Each URL shows one snapshot.
+1. Reuse the existing tab handle or find the exact URL (including the trailing
+   slash) in `await cua.listTabs({ browser: "iab" })`. Repeated `view $s`
+   returns the same live URL. **Do not navigate or reload that tab on edits.**
+   If the listener expired, navigate the known preview tab for this session
+   to the replacement URL. Only create a tab when none exists for this model,
+   using `await cua.createBrowserTab("iab", url, { visible: true })`.
+2. With **实时** active the model follows `current`, even after a restore.
+   Allow a polling interval for the displayed R number to match the build.
+   Leave the user's camera intact. If the user is browsing history, the
+   **跟随** button identifies the current version. Respect their selection.
+   For a requested comparison use **对比**, select A and B, and inspect
+   **对比详情**. The selectors only affect the page. Never restore a draft
+   to change the preview. Leave the tab open with `await tab.markDeliverable()`.
+3. For an explicitly fixed snapshot use `view $s -Revision $chosen`. For a
+   one-off successful `preview -Glb` or `export` use the output directory.
+   A standalone self-contained GLB also works. These links are static.
+   Use a session for iterative recipe work.
 
 If the in-app browser is unavailable, provide the local URL and the PNG.
 If the viewer fails, explain briefly and deliver the valid artifacts anyway.
