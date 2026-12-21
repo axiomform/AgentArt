@@ -10,22 +10,24 @@ param(
     [string] $Script,
     [Parameter(ParameterSetName = 'Run')]
     [string[]] $ScriptArgs,
-    [string] $InstallDirectory = "$PSScriptRoot/../Build/Tools/Blender"
+    [string] $InstallDirectory
 )
 
 $ErrorActionPreference = 'Stop'
-$version = '4.5.18'
+. "$PSScriptRoot/runtime.ps1"
+$version = $AgentArtBlenderVersion
 $sha256 = 'a30713554b8fe83e92114d7792a75cbc5204333b6edd886852c82195572a6c34'
-$name = "blender-$version-windows-x64"
-$tools = [IO.Path]::GetFullPath($InstallDirectory)
-
-if (-not $BlenderPath) {
-    $BlenderPath = Join-Path $tools "$name/blender.exe"
-}
+$name = $AgentArtBlenderName
+$runtime = Get-AgentArtRuntime $BlenderPath $InstallDirectory
+$BlenderPath = $runtime.path
 if ($Install -and -not (Test-Path -LiteralPath $BlenderPath -PathType Leaf)) {
+    if ($runtime.source -eq 'configured') {
+        throw "Missing configured Blender at '$BlenderPath'. Run setup.ps1 -BlenderPath <file>."
+    }
     if (-not $IsWindows -or [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'X64') {
         throw "Automatic Blender installation requires Windows x64. Supply Blender $version with -BlenderPath."
     }
+    $tools = [IO.Path]::GetDirectoryName([IO.Path]::GetDirectoryName($BlenderPath))
     [void][IO.Directory]::CreateDirectory($tools)
     $archive = Join-Path $tools "$name.zip"
     try {
@@ -42,7 +44,7 @@ if ($Install -and -not (Test-Path -LiteralPath $BlenderPath -PathType Leaf)) {
     }
 }
 if (-not (Test-Path -LiteralPath $BlenderPath -PathType Leaf)) {
-    throw "Missing Blender $version at '$BlenderPath'. Run '$PSCommandPath' with -Install -InstallDirectory '$tools' or supply -BlenderPath."
+    throw "Missing Blender $version at '$BlenderPath'. Run '$PSScriptRoot/setup.ps1' or supply -BlenderPath."
 }
 $blender = (Resolve-Path -LiteralPath $BlenderPath).Path
 $report = & $blender --version

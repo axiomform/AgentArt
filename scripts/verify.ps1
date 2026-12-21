@@ -63,6 +63,7 @@ foreach ($action in 'inspect', 'export') {
     }
 }
 Write-Host 'Verified recipe inspection, export and combined preview commands.'
+& "$PSScriptRoot/../tests/test_setup.ps1" -BlenderPath $BlenderPath
 & "$PSScriptRoot/../tests/test_sessions.ps1" -BlenderPath $BlenderPath
 if ($AgentMMORoot) {
     & "$PSScriptRoot/../tests/test_session_host.ps1" -BlenderPath $BlenderPath -AgentMMORoot $AgentMMORoot

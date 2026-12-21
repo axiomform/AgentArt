@@ -1,6 +1,45 @@
 # AgentArt development
 
-Use PowerShell 7 at the repository root. The [launcher](scripts/blender.ps1)
+## Set up a checkout
+
+Use PowerShell 7. Run [setup](scripts/setup.ps1) in a trusted checkout to
+prepare Blender and install a user command. On Windows it adds
+`~/.local/bin` to the user PATH only when needed. Start a fresh terminal
+after a PATH change. The launcher in `~/.local/bin/agentart.ps1` points at
+this checkout. Keep it in place. Use `-Local` for a project pin to leave
+the user command and PATH alone. A custom `-BinDirectory` puts the script
+in a directory you manage on PATH. Setup refuses to replace a conflicting
+launcher. To detach, remove only the generated launcher after inspecting
+its target. The bin directory may contain unrelated tools.
+
+```powershell
+./scripts/setup.ps1
+agentart doctor
+agentart doctor -Json
+```
+
+To reuse a compatible installation, pass `-BlenderPath <blender.exe>` to
+setup. The validated absolute path is saved in this checkout's ignored
+`Build/BlenderPath.txt`. Rerun with another path if the executable moves.
+Remove this file to return to checkout defaults. Commands accept a one-off
+`-BlenderPath` override. Hosts passing `-InstallDirectory` to the Blender
+launcher keep their own tool location. Neither mode selects a global engine
+in place of a project pin.
+
+```powershell
+./scripts/setup.ps1 -Local -BlenderPath 'D:/Tools/Blender/blender.exe'
+./scripts/agentart.ps1 doctor -Json
+```
+
+[Doctor](scripts/doctor.ps1) checks the pinned executable, builds the small
+session template at 128 pixels per view and verifies the stored snapshot
+in a disposable directory. It never downloads tools. Read `ok`, `agentart`,
+`blender` and `capabilities` in JSON mode. On failure the exit code is
+nonzero and `code` and `error` describe the failure.
+
+## Verify the engine
+
+Run these commands at the repository root. The [launcher](scripts/blender.ps1)
 installs Blender 4.5.18 LTS for Windows x64 under `Build/Tools/Blender/`
 after checking the [archive checksum](https://download.blender.org/release/Blender4.5/blender-4.5.18.sha256).
 It uses Blender's bundled Python and NumPy. Supply `-BlenderPath` for an
@@ -8,7 +47,7 @@ existing installation of the pinned version. A host project can set
 `-InstallDirectory` to share its local installation.
 
 ```powershell
-pwsh -File scripts/blender.ps1 -Install
+pwsh -File scripts/setup.ps1 -Local
 pwsh -File scripts/verify.ps1
 ```
 

@@ -3,6 +3,8 @@
 .SYNOPSIS
 Manage creative sessions or inspect, export or preview a Python recipe.
 .EXAMPLE
+./scripts/agentart.ps1 doctor -Json
+.EXAMPLE
 ./scripts/agentart.ps1 session new CrystalSword -Brief 'A blue crystal sword' -Json
 .EXAMPLE
 ./scripts/agentart.ps1 inspect ./tests/build.py -Entry post
@@ -14,7 +16,7 @@ Manage creative sessions or inspect, export or preview a Python recipe.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory, Position = 0)]
-    [ValidateSet('inspect', 'export', 'preview', 'session')]
+    [ValidateSet('doctor', 'inspect', 'export', 'preview', 'session')]
     [string] $Command,
     [Parameter(Position = 1)]
     [string] $Target,
@@ -49,6 +51,10 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+if ($Command -eq 'doctor') {
+    & "$PSScriptRoot/doctor.ps1" $PSBoundParameters
+    exit $LASTEXITCODE
+}
 if ($Command -eq 'session') {
     $result = & "$PSScriptRoot/sessions/command.ps1" $Target.ToLowerInvariant() $PSBoundParameters
     if ($Json) {

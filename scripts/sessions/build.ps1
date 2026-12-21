@@ -1,3 +1,5 @@
+. "$PSScriptRoot/../runtime.ps1"
+
 function Get-BuildSettings($Defaults, $Options) {
     $settings = $Defaults + @{}
     if ($Options.Layout) {
@@ -70,7 +72,7 @@ function Invoke-SessionBuild($Path, $State, $Options, $Result) {
             Stop-Session missing_dependency $dependencies.warnings[0]
         }
         $environment = [ordered]@{
-            blender = '4.5.18 LTS'
+            blender = "$AgentArtBlenderVersion LTS"
             agentart = Get-RepositoryInfo (Get-LocalPath "$PSScriptRoot/../..")
             project = $dependencies.actual
         }
