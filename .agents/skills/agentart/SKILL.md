@@ -35,9 +35,9 @@ $s = $new.session_path
 
 1. Edit the working `model.py` and `Brief.md` at the returned `source` and
    `brief` paths. Record decisions that matter in another conversation.
-   Follow [geometry](references/geometry.md) for proportions, coordinate
-   conventions and profiles, and [materials](references/materials.md) for
-   swatches, custom UVs, emission and colorways.
+   Follow [geometry](references/geometry.md) for local frames, solids,
+   repeated parts, profiles and paths. See [materials](references/materials.md)
+   for swatches, custom UVs, emission and colorways.
 2. Run `$b = & $aa session build $s -Message 'First silhouette' -Json | ConvertFrom-Json`.
    Use a message describing the actual change. Check `$LASTEXITCODE` and
    `$b.ok` before opening `$b.artifacts.report` or `$b.artifacts.preview`.

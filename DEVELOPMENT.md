@@ -60,8 +60,12 @@ pwsh -File scripts/setup.ps1 -Local
 pwsh -File scripts/verify.ps1
 ```
 
-[Verification](scripts/verify.ps1) compares the FBX and PNG bytes from
-two separate Blender processes under `Build/Verification/`. It also
+[Verification](scripts/verify.ps1) exercises [frames and lofts](tests/test_geometry.py),
+[solids](tests/test_primitives.py) and [path construction](tests/test_paths.py).
+It compares FBX and PNG bytes from two separate Blender processes under
+`Build/Verification/`, including a rigged pulley built with local frames.
+It [round-trips the standalone examples](tests/test_examples.py) through GLB,
+checks the original lantern positions, face order, UVs and both sets of RGBA8 bytes,
 [checks diagnostics](tests/test_inspection.py), [renders a test model](tests/test_rendering.py)
 and [reads GLBs back](tests/test_glb.py) to check embedded pixels, triangle
 corners, normals, UVs, mount transforms and FBX export after GLB. Repeat
@@ -78,6 +82,30 @@ variants and a courtyard overview. They also run the host generator with
 ```powershell
 pwsh -File scripts/verify.ps1 -AgentMMORoot ../AgentMMO
 ```
+
+## Try the modelling examples
+
+Each standalone recipe returns one mesh. Run these from the checkout to
+write four views, a contact sheet, a diagnostic report and a textured GLB.
+
+```powershell
+./scripts/agentart.ps1 preview examples/arcane_lantern.py -Size 896 -Glb -OutputDirectory Build/Examples/Lantern
+./scripts/agentart.ps1 preview examples/watchtower.py -Size 896 -Glb -OutputDirectory Build/Examples/Watchtower
+./scripts/agentart.ps1 preview examples/clockwork_beetle.py -Size 896 -Glb -OutputDirectory Build/Examples/Beetle
+```
+
+- [Tidekeeper](examples/arcane_lantern.py) combines millimetre sections,
+  a closed orbit and individually colored crystal facets. See below for the
+  warm and cool versions.
+- [Sunreach](examples/watchtower.py) reuses four local wall frames,
+  extrudes arch stones and repeats beams and gallery rails. The `Beacon`
+  mount marks the center of the hanging light.
+- [Verdigris](examples/clockwork_beetle.py) uses nested orientations for
+  its gears, mirrored legs and shell sections. The `Winder` mount follows
+  the yaw of the key.
+
+See the [modelling API](API.md#build-a-mesh) for units, profile conventions
+and the difference between an open end and a closed path.
 
 ## Continue a creative session
 

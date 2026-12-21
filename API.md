@@ -4,21 +4,130 @@ Run a Python entry point with the [Blender launcher](DEVELOPMENT.md).
 It adds the engine source and the entry point's directory to the import
 path, passes the script arguments through `sys.argv` and starts with an
 empty scene. The [test recipes](tests/build.py) build and export a static
-post, a joint with a custom rig and an arm on a humanoid skeleton.
+post, a joint with a custom rig, an arm on a humanoid skeleton and a pulley.
 
 ## Build a mesh
 
-Work in metres with +X right, +Y up and +Z forward. Pass the same ordered
-swatches to [MeshBuilder](src/agentart/geometry.py) and
-[palette](src/agentart/materials.py).
+[MeshBuilder](src/agentart/geometry.py) writes a single mesh in metres,
+with +X right, +Y up and +Z forward. Its methods also work on local frames.
+Every frame shares the root's swatches, skeleton and mount names.
 
-- Use `ellipse` and `section` for profiles in XZ. `loft` connects successive
-  sections, with one surface per interval. `sleeve` orients a round profile
-  along a segment.
-- Use `vertex` and `ring` for shared vertices. Join equal rings with
-  `bridge`, cap paired walls with `close_edges` or supply the rings to
-  `solid`. Use `face` for a swatch and `patch` for explicit UVs.
-- Place a named attachment with `mesh.mount(name, matrix)` in mesh space.
+```python
+from agentart.geometry import MeshBuilder
+from agentart.materials import Surface
+from agentart.model import Model
+from agentart.profiles import regular_polygon
+
+def build():
+    brass = Surface((196, 127, 52), .68, .44)
+    glass = Surface((50, 182, 255), .05, .6)
+    mesh = MeshBuilder((brass, glass))
+    mm = mesh.local(unit="mm")
+    mm.stack([(0, 45), (8, 45), (12, 36), (60, 28)], [brass, brass, glass])
+    for side in mm.radial(6, phase=.5):
+        side.beam((0, 8, 37), (0, 60, 28), 5, 5, brass)
+    mm.sweep([(-26, 60, 0), (-20, 83, 0), (0, 93, 0), (20, 83, 0), (26, 60, 0)],
+             regular_polygon(8), brass, radius=3)
+    mm.mount("Grip", position=(0, 93, 0))
+    return Model.from_palette(mesh, emissive=(glass,), diffuse_scale=.25)
+```
+
+### Frames and repetition
+
+- `local(origin=(0, 0, 0), yaw=0, unit=None)` places the child origin in
+  **parent units**. Yaw is in radians about local Y, turning +Z toward +X.
+  Choose `"m"`, `"cm"` or `"mm"`. Children inherit the parent's unit by default.
+- `oriented(normal, reference, origin=(0, 0, 0))` aligns +Z with the normal
+  and +X with the projection of the reference onto the perpendicular plane.
+  Supply two nonzero, nonparallel directions in the parent frame.
+- `point(xyz)` returns a model-space position in metres. `direction(xyz)`
+  applies the basis alone, preserving length. Pass **local** coordinates to
+  frame methods. Use a converted point only with the root builder.
+- `radial(count, phase=0)` yields frames around Y. Phase is a fraction of
+  one interval, so `.5` offsets the array by half a step. `linear(count, step)`
+  starts at the current origin and adds the local XYZ step for each copy.
+- `mirrored(axis="X")` returns the original frame and its reflection through
+  the plane perpendicular to X, Y or Z. Draw with the returned frame to keep
+  face winding and UVs paired. Mirroring leaves bone names unchanged.
+- `mount(name, pose)` takes a local 4×4 pose. `mount(name, position=xyz)`
+  uses the frame orientation. Only the translation changes units. A mirrored
+  mount keeps reflected up and forward and reconstructs its right axis.
+  A name must be unique across the whole mesh.
+
+### Profiles and topology
+
+[Profiles](src/agentart/profiles.py) are sequences of 2D points. Import
+these functions from `agentart.profiles`. The original `agentart.geometry`
+imports of `ellipse` and `section` remain available. Omit the
+closing point. `polygon(points)` checks a simple loop in either winding.
+Raw point lists work directly with the profile methods.
+
+| Profile | Dimensions |
+| --- | --- |
+| `regular_polygon(sides, phase=.5)` | Unit circumradius. Phase 0 puts a vertex on the positive second axis, .5 centers a facet there. |
+| `ellipse(sides, phase=.5)` | Legacy independent normalization of each axis. A default hexagon spans 2 × 2, while a regular one spans 2 × √3. |
+| `rectangle(width=2, height=2)` | Full extents about the origin. |
+| `chamfered_rectangle(width=2, height=2, chamfer=.25)` | Trim this distance along each adjoining edge. Keep it below half the shorter side. |
+| `star(points, outer_radius=1, inner_radius=.5, phase=0)` | Alternating radii, phase in steps between outer tips. |
+
+`section(center, radii, profile)` maps the outline into XZ.
+`loft_profile(profile, sections, ...)` takes a sequence of
+`((x, y, z), (rx, rz))` pairs. The two positive factors scale the outline.
+`stack(levels, ..., sides=6, phase=.5)` uses a regular polygon with
+`(height, circumradius)` pairs. Repeating a height with a new radius makes
+a shelf. Reverse height order partway through for a return wall.
+
+`loft(sections, ...)` takes equal-length rings of XYZ coordinates. The three
+loft methods accept `surface=brass` or a positional list of interval swatches
+(`surfaces=...`). A capped loft reuses the first and last interval colors at
+its ends. Use `caps=False` for open ends. With raw `loft(..., closed=True)`,
+specify at least three rings and one color per ring. The final color bridges
+the last ring to the first, sharing their vertices. Omit repeated end rings
+and caps. `sleeve(start, end, bands, surfaces, sides=8)` places circular rings
+along a segment using `(fraction, radius)` bands. It also accepts a single
+`surface=` for all intervals.
+
+For direct topology, `vertex` and `ring` return live construction vertices.
+Join matching rings with `bridge`, cap paired walls with `close_edges` or
+supply the rings to `solid`. Use `face` for one swatch and `patch` for one UV
+per corner. `fan(ring, tip, surface=...)` joins existing vertices to a
+single apex. With `surfaces=[...]`, color i spans vertices i−1, i and the tip.
+
+### Solids and paths
+
+Each constructor below writes into the current frame and accepts `skin=`.
+All length parameters use local units. Sizes, radii and depth are positive
+except for the zero top radius of a pointed cone.
+
+| Constructor | Geometry |
+| --- | --- |
+| `box(center, size, surface)` | Full XYZ dimensions. |
+| `cylinder(start, end, radius, surface, sides=8)` | Polygonal shaft of constant circumradius. |
+| `cone(start, end, radius, surface, top_radius=0, sides=8)` | Single apex at end, or a frustum for a positive top radius. |
+| `ellipsoid(center, radii, surface, segments=12, rings=8)` | XYZ radii, meridians around Y, latitude intervals between two single poles. |
+| `extrude(profile, depth, surface)` | Simple convex or concave XY polygon without holes, centered along Z. |
+| `beam(start, end, width, depth, surface, reference=None)` | Rectangular member. Project the reference to orient the width. Defaults to X, switching to Z near X alignment. |
+| `revolve(profile, surface, segments=32, phase=0)` | Rotate a closed (positive radius, height) outline around Y from +Z. Use `stack` for a solid with end caps on the axis. |
+| `torus(center, radius, tube_radius, surface, segments=32, sides=8)` | Circular tube in XY about Z. First section at +Y. Tube radius must be smaller than the major radius. |
+| `sweep(path, profile, surface, radius=1, reference=None, closed=False, caps=None)` | Scale an XY outline by radius and transport it along a 3D polyline. |
+
+A sweep projects the reference onto the first section to set its X axis,
+then carries that axis along the path with minimal rotation. Interior tangents
+bisect adjacent segment directions. Closed loops spread residual twist by
+distance along the loop. Omit the repeated endpoint and avoid coincident points
+and exact U-turns. Keep sections small enough to clear tight bends and nearby
+segments. The sweep does not resolve self-intersections.
+
+### Palette shading
+
+`Model.from_palette(mesh, size=(64, 256), emissive=(), diffuse_scale=0)`
+packs distinct swatches as bottom-up RGBA8 stripes. Size is (width, height).
+Allow several rows per stripe for texture filtering. Selected swatches emit
+their original RGB. Their base RGB bytes are multiplied by `diffuse_scale`
+in [0, 1] and truncated. Other swatches and the metallic/smoothness map
+are unchanged. Without emitting swatches there is no emission texture.
+For painted atlases and variants, use [palette](src/agentart/materials.py)
+and [Model](src/agentart/model.py) directly.
 
 ## Rig a model
 
@@ -29,9 +138,9 @@ bone head. [HumanoidSkeleton](src/agentart/humanoid.py) builds a symmetric
 T-pose from explicit dimensions. Left uses −X and the suffix `.L`.
 
 Supply skin weights for every vertex of a rigged mesh. Use a bone name, a
-mapping of up to four positive weights summing to one, or a function of
-the vertex position returning that mapping. `limb` joins two bones with a
-blended ring at the joint.
+mapping of up to four positive weights summing to one, or a function returning
+that mapping. Its input is the final model-space position in metres, including
+any reflection. `limb` joins two bones with a blended ring at the joint.
 
 ## Inspect a model
 

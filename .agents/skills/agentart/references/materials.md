@@ -6,19 +6,18 @@ Arrays are bottom-up RGBA8. `palette(swatches, width, height)` returns base
 color and a linear map with metallic in R and smoothness in A.
 The exporter handles the GLB channel conversion. Alpha here is not glass.
 
-For a luminous final swatch, build an emission map in sRGB. This example
-retains a dark surface beneath the light and leaves every other stripe unlit.
+Use `Model.from_palette(mesh, size=(64, 256))` for plain swatches. To light
+any subset, pass those same Surface objects as a sequence. This example
+keeps a quarter of their RGB bytes in base color, puts the original RGB in
+emission and leaves the other swatches unlit.
 
 ```python
-import numpy as np
-
-color, packed = palette(mesh.swatches, 64, 256)
-start = len(color) * (len(mesh.swatches) - 1) // len(mesh.swatches)
-glow = np.zeros_like(color)
-glow[:, :, 3] = 255
-glow[start:, :, :3] = (35, 181, 255)
-model = Model(mesh, color, packed, emission=glow)
+model = Model.from_palette(mesh, size=(64, 384), emissive=(crystal, rim), diffuse_scale=.25)
 ```
+
+The size is (width, height). Give each stripe several rows. The default
+diffuse scale for lit swatches is zero. For a different emission hue or a
+hand-painted mask, supply the emission array to `Model` directly.
 
 For custom art, keep the right quarter reserved for swatch sampling.
 Use `PANEL_WIDTH` and `PANEL_CENTER` from `agentart.materials` for the left
