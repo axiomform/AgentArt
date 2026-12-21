@@ -133,7 +133,7 @@ def _render(scene, lights, mesh, directory, size, layout, frames, warnings):
     return views
 
 
-def render_preview(model: Model, directory: Path, *, size=512, layout="standard", variant=None,
+def render_preview(model: Model, directory: Path, *, name=None, size=512, layout="standard", variant=None,
                    clay=False, frame_from=None):
     """Write transparent views, Preview.png and Report.json while retaining the original model."""
     if layout not in LAYOUTS:
@@ -152,6 +152,7 @@ def render_preview(model: Model, directory: Path, *, size=512, layout="standard"
     directory.mkdir(exist_ok=True, parents=True)
     with inspected_mesh(model) as (report, mesh), TemporaryDirectory(dir=directory) as temp:
         work = Path(temp)
+        report["name"] = name or directory.name
         if not report["errors"]:
             with preview_scene(mesh, model, variant=variant, clay=clay) as (scene, lights):
                 views = _render(scene, lights, mesh, work, size, LAYOUTS[layout], frames, report["warnings"])

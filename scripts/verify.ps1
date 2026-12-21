@@ -26,3 +26,11 @@ foreach ($name in 'Post', 'Hinge', 'Arm') {
 Write-Host 'Verified static and skinned FBX and texture exports.'
 & $launcher -BlenderPath $BlenderPath -Script (Join-Path $PSScriptRoot '../tests/test_rendering.py') `
     -ScriptArgs (Join-Path $root 'Preview')
+$output = Join-Path $root 'Command'
+& (Join-Path $PSScriptRoot 'agentart.ps1') preview $test -Entry arm -BlenderPath $BlenderPath `
+    -OutputDirectory $output -Size 128
+$report = Get-Content -LiteralPath (Join-Path $output 'Report.json') -Raw | ConvertFrom-Json
+if ($report.name -ne 'build-arm' -or $report.rigging.sockets.Grip.parent -ne 'Hand.L' -or
+    $report.preview.size -ne 128 -or -not (Test-Path -LiteralPath (Join-Path $output 'Preview.png'))) {
+    throw "Unexpected preview for the arm recipe in '$output'."
+}
