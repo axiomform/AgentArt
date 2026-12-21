@@ -159,6 +159,12 @@ the atlas are warnings. Check `report["errors"]` before using the model.
 Mount matrices use mesh space and socket matrices are relative to bone
 heads. Inspection leaves the construction mesh available for export.
 
+Each entry in `materials.textures` includes `width`, `height` and `sha256`.
+The digest covers the source RGBA8 bytes in bottom-up row order, including
+all four channels, before conversion for rendering or GLB export. Named
+variants have their own entries. `BaseColor` describes the default atlas
+in the inspection report even when the export selects another variant.
+
 ## Preview a model
 
 [render_preview](src/agentart/rendering.py) inspects the model and renders

@@ -23,9 +23,12 @@ $diff = & $aa session compare $s $before $after -Json | ConvertFrom-Json
 if (!$diff.ok) { throw $diff.error }
 $diff.preview
 $diff.comparison.framing
+$diff.comparison.materials.textures
 ```
 
 View the comparison PNG. Deltas are B minus A. When `comparable` is false,
 use the dimensions and read `reasons` before drawing conclusions from scale.
 For a pure recolor, check the image, unchanged bounds, triangle count and
-attachment transforms. Confirm emission visually and in the GLB if needed.
+attachment transforms. Look for `changed.BaseColor` and check `Emission`
+and `MetallicSmoothness` separately. A map in `unknown` lacks comparable
+content. Confirm emission visually and in the GLB if needed.

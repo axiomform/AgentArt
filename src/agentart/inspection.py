@@ -1,6 +1,7 @@
 """Report recipe-space geometry and skinning, then inspect the triangles used for preview."""
 
 from contextlib import contextmanager
+from hashlib import sha256
 from math import isclose, isfinite
 
 import numpy as np
@@ -87,7 +88,7 @@ def inspected_mesh(model: Model):
     try:
         for name, pixels in model.texture_maps().items():
             h, w, _ = pixels.shape
-            textures[name] = dict(width=w, height=h)
+            textures[name] = dict(width=w, height=h, sha256=sha256(np.ascontiguousarray(pixels)).hexdigest())
     except ValueError as exc:
         errors.append(str(exc))
     materials = dict(swatches=len(builder.swatches), textures=textures, emission=model.emission is not None,

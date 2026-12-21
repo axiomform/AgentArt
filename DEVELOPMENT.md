@@ -203,6 +203,16 @@ editing the draft. A failed build returns no successful artifacts.
   Layouts, view order and sizes must match, all target coordinates, scales
   and spans must agree within absolute or relative tolerance 1e-6, and
   neither model may extend outside the frame.
+- `comparison.materials.textures` lists `added`, `removed` and `changed` maps.
+  Entries under `changed` have `a` and `b` records with dimensions and a
+  SHA-256 digest when available.
+  In a comparison, `BaseColor` follows each revision's selected variant.
+  Named variant entries describe the recipe's available color maps.
+  `hash_source` is `rgba8` for source pixels. If either report predates
+  texture digests, both sides use embedded PNG bytes (`glb_png`) without
+  running Blender or modifying the snapshots. The `unknown` list identifies
+  common maps whose contents cannot be compared, such as unused variants
+  absent from old GLBs. PNG encoding differences can affect this fallback.
 - `restore <path> N` restores the source and settings while keeping the live
   brief and later versions. Use `-Backup` to preserve unbuilt edits under
   `backups/` before switching. `history` shows parents, messages, timestamps,

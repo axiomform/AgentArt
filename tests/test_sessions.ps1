@@ -25,6 +25,27 @@ function Get-TestHash($File) {
     (Get-FileHash -LiteralPath $File).Hash
 }
 
+function Test-LegacyTextures($Path) {
+    . "$PSScriptRoot/../scripts/sessions/storage.ps1"
+    . "$PSScriptRoot/../scripts/sessions/compare.ps1"
+    $state = Read-Session $Path
+    $original = Read-Revision $Path $state 1
+    $ice = Read-Revision $Path $state 3
+    # Simulate older reports in memory, keeping both committed snapshots intact.
+    foreach ($snapshot in $original,$ice) {
+        foreach ($map in $snapshot.report.materials.textures.psbase.Values) { $map.Remove('sha256') }
+        $diff = Get-TextureChanges $original $ice
+        if ($diff.hash_source -ne 'glb_png' -or $diff.changed.psbase.Count -ne 1 -or
+            !$diff.changed.BaseColor -or ($diff.unknown -join ',') -ne 'Ice') {
+            throw 'Expected the selected color to change and the unexported variant to be unknown.'
+        }
+    }
+    $wideIce = Read-Revision $Path $state 2
+    if ((Get-TextureChanges $ice $wideIce).changed.psbase.Count) {
+        throw 'Geometry changes or missing digests must not imply a recolor.'
+    }
+}
+
 function Test-Workflow {
     $recipe = "$PSScriptRoot/crystal_sword.py"
     $initial = Get-TestHash $recipe
@@ -116,9 +137,11 @@ rendering.$($case.hook) = fail
     $diff = (Invoke-TestSession compare $s 1 3).comparison
     if ($history.revisions.Count -ne 3 -or $history.revisions[2].parent -ne 1 -or $third.frame_from -ne 1 -or
         !$diff.source_equal -or !$diff.framing.comparable -or $diff.materials.variant.b -ne 'Ice' -or
+        $diff.materials.textures.changed.psbase.Count -ne 1 -or !$diff.materials.textures.changed.BaseColor -or
         (Get-TestHash $first.artifacts.preview) -eq (Get-TestHash $third.artifacts.preview)) {
         throw 'Lost branch parent, framing or color-only change.'
     }
+    Test-LegacyTextures $s
 
     # A redirected "session new -Json" receipt collides with Session.json on Windows.
     $receipt = Join-Path $root 'session.json'
@@ -153,7 +176,9 @@ rendering.$($case.hook) = fail
     $crop = Invoke-TestSession build $destination -BlenderPath $BlenderPath
     $diff = (Invoke-TestSession compare $destination 1 2).comparison
     if (!$crop.warnings -or $crop.parent -ne 1 -or $crop.settings.variant -ne 'Ice' -or $diff.framing.comparable -or
-        !$diff.warnings.added -or !$diff.framing.reasons) { throw 'Missing warning for clipped geometry.' }
+        $diff.materials.textures.changed.psbase.Count -or !$diff.warnings.added -or !$diff.framing.reasons) {
+        throw 'Expected clipped geometry with unchanged textures.'
+    }
     if ((Test-SessionFailure build $destination -BadSwitch).code -ne 'invalid_argument') {
         throw 'Expected a machine-readable option error.'
     }
@@ -334,7 +359,11 @@ function Test-ProjectBinding {
         (Test-SessionFailure build $path).code -ne 'missing_dependency') { throw 'Expected an explicit rebind.' }
     $rebuilt = Invoke-TestSession build $path -ImportRoot "$relocated/Art" -FrameFrom 1 -BlenderPath $BlenderPath
     $diff = (Invoke-TestSession compare $path 1 2).comparison
+    $textures = $diff.materials.textures
+    $color = $textures.changed.BaseColor
     if (!$diff.source_equal -or !$diff.framing.comparable -or
+        $textures.hash_source -ne 'rgba8' -or $textures.unknown.Count -or $textures.changed.psbase.Count -ne 1 -or
+        $color.a.width -ne $color.b.width -or $color.a.height -ne $color.b.height -or $color.a.sha256 -eq $color.b.sha256 -or
         (Get-TestHash $first.artifacts.preview) -eq (Get-TestHash $rebuilt.artifacts.preview) -or
         (Invoke-TestSession status $path).dependencies.import_root -ne (Join-Path $relocated 'Art')) {
         throw 'Project rebind did not use the relocated dependency.'

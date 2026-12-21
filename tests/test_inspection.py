@@ -1,5 +1,6 @@
 """Exercise the report and its failure cases in the pinned Blender runtime."""
 
+from hashlib import sha256
 import json
 
 from agentart.geometry import MeshBuilder
@@ -48,6 +49,15 @@ builder.patch(points, [(0, 0), (2, 0), (0, 1)])
 report = check(model)
 assert report["warnings"] and not report["errors"]
 assert report["uv"]["outside"] == 1 and report["geometry"]["boundary_edges"] == 3
+model.emission = model.base_color.copy()
+model.variants["Reverse"] = model.base_color[::-1]
+textures = check(model)["materials"]["textures"]
+for name, pixels in model.texture_maps().items():
+    assert textures[name] == dict(width=16, height=16, sha256=sha256(pixels.tobytes()).hexdigest())
+model.emission[0, 0, 0] ^= 1
+model.metallic_smoothness[0, 0, 3] ^= 1
+updated = check(model)["materials"]["textures"]
+assert {k for k in textures if textures[k] != updated[k]} == {"Emission", "MetallicSmoothness"}
 points[2].co = (2, 0, 0)
 assert check(model)["geometry"]["degenerate_triangles"] == 1
 builder.bm.loops.layers.uv.remove(builder.uv)

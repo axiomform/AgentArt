@@ -19,6 +19,90 @@ function Get-MapChanges($A, $B) {
     $changes
 }
 
+function Get-EmbeddedTextureHashes($Path) {
+    # Older reports only recorded dimensions. Resolve the actual material bindings
+    # in the verified GLB without starting Blender or touching the snapshot.
+    $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($Path))
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        $stream = $reader.BaseStream
+        if ($reader.ReadUInt32() -ne 0x46546C67 -or $reader.ReadUInt32() -ne 2 -or
+            $reader.ReadUInt32() -ne $stream.Length) { throw 'Invalid GLB header.' }
+        $size = $reader.ReadUInt32()
+        if ($reader.ReadUInt32() -ne 0x4E4F534A -or $size -gt $stream.Length - 28) {
+            throw 'Invalid GLB JSON chunk.'
+        }
+        $doc = [Text.Encoding]::UTF8.GetString($reader.ReadBytes($size)) | ConvertFrom-Json -AsHashtable
+        $length = $reader.ReadUInt32()
+        if ($reader.ReadUInt32() -ne 0x004E4942 -or $length -ne $stream.Length - $stream.Position) {
+            throw 'Invalid GLB binary chunk.'
+        }
+        $start = $stream.Position
+        $material = $doc.materials[0]
+        $pbr = $material.pbrMetallicRoughness
+        $bindings = @{
+            BaseColor = $pbr.baseColorTexture
+            MetallicSmoothness = $pbr.metallicRoughnessTexture
+            Emission = $material.emissiveTexture
+        }
+        $hashes = [Collections.Hashtable]::new([StringComparer]::Ordinal)
+        foreach ($name in $bindings.Keys) {
+            $binding = $bindings[$name]
+            if (!$binding) { continue }
+            $image = $doc.images[$doc.textures[$binding.index].source]
+            $view = $doc.bufferViews[$image.bufferView]
+            $offset = [long]$view.byteOffset
+            if ($image.mimeType -cne 'image/png' -or $view.buffer -ne 0 -or $offset -lt 0 -or
+                $view.byteLength -le 0 -or $view.byteLength -gt $length - $offset) {
+                throw "Invalid embedded image for $name."
+            }
+            $stream.Position = $start + $offset
+            $digest = $sha.ComputeHash($reader.ReadBytes($view.byteLength))
+            $hashes[$name] = [BitConverter]::ToString($digest).Replace('-', '').ToLowerInvariant()
+        }
+        $hashes
+    } catch {
+        Stop-Session corrupt_revision "Cannot read embedded textures from '$Path': $($_.Exception.Message)"
+    } finally {
+        $reader.Dispose()
+        $sha.Dispose()
+    }
+}
+
+function Get-ComparisonTextures($Snapshot, $UseEmbedded) {
+    $report = $Snapshot.report
+    $maps = $report.materials.textures
+    if ($UseEmbedded) { $hashes = Get-EmbeddedTextureHashes $Snapshot.paths.glb }
+    $result = [Collections.Specialized.OrderedDictionary]::new([StringComparer]::Ordinal)
+    foreach ($name in $maps.psbase.Keys) {
+        $key = if ($name -ceq 'BaseColor' -and $report.export.variant) { $report.export.variant } else { $name }
+        $texture = $maps[$key]
+        $result[$name] = [ordered]@{
+            width = $texture.width
+            height = $texture.height
+            sha256 = if ($UseEmbedded) { $hashes[$name] } else { $texture.sha256 }
+        }
+    }
+    $result
+}
+
+function Get-TextureChanges($Left, $Right) {
+    # Never compare the hash of an encoded PNG with that of the source RGBA8 bytes.
+    $embedded = $false
+    foreach ($report in $Left.report,$Right.report) {
+        foreach ($map in $report.materials.textures.psbase.Values) {
+            if (!$map.sha256) { $embedded = $true }
+        }
+    }
+    $a = Get-ComparisonTextures $Left $embedded
+    $b = Get-ComparisonTextures $Right $embedded
+    $changes = Get-MapChanges $a $b
+    $changes.hash_source = if ($embedded) { 'glb_png' } else { 'rgba8' }
+    # Unused color variants are not embedded in a GLB.
+    $changes.unknown = @($a.psbase.Keys | Where-Object { $b.Contains($_) -and (!$a[$_].sha256 -or !$b[$_].sha256) })
+    $changes
+}
+
 function Get-FramingDifferences($A, $B) {
     $left = $A.preview
     $right = $B.preview
@@ -92,7 +176,7 @@ function Get-Comparison($Path, $Left, $Right) {
             variant = @{ a = $a.preview.variant; b = $b.preview.variant }
             clay = @{ a = $a.preview.clay; b = $b.preview.clay }
             emission = @{ a = $a.materials.emission; b = $b.materials.emission }
-            textures = Get-MapChanges $a.materials.textures $b.materials.textures
+            textures = Get-TextureChanges $Left $Right
             variants = @{ a = $a.materials.variants; b = $b.materials.variants }
         }
         rigging = [ordered]@{

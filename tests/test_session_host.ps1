@@ -25,7 +25,8 @@ $size = $change.geometry.dimensions
 if (!$change.framing.comparable -or $first.settings.size -ne 512 -or $second.frame_from -ne 1 -or
     [math]::Abs($size.width.a - 0.670) -gt 1e-6 -or [math]::Abs($size.width.b - 0.737) -gt 1e-6 -or
     [math]::Abs($size.width.percent - 10) -gt 1e-5 -or [math]::Abs($size.height.a - 0.970) -gt 1e-6 -or
-    $size.height.delta -ne 0 -or $change.geometry.triangles.a -ne 352 -or $change.geometry.triangles.delta) {
+    $size.height.delta -ne 0 -or $change.geometry.triangles.a -ne 352 -or $change.geometry.triangles.delta -or
+    $change.materials.textures.changed.psbase.Count) {
     throw "Unexpected shield dimensions or framing in '$path'."
 }
 
@@ -41,6 +42,7 @@ $change = (Invoke-HostSession compare $player.session_path 1 2).comparison
 if (!$change.framing.comparable -or !$change.source_equal -or !$change.export.bind_pose_snapshot.b -or
     !$change.rigging.bones.a -or $change.materials.variant.a -ne 'BlueBaseColor' -or
     $change.materials.variant.b -ne 'GreenBaseColor' -or
+    $change.materials.textures.changed.psbase.Count -ne 1 -or !$change.materials.textures.changed.BaseColor -or
     (Get-FileHash -LiteralPath $blue.artifacts.preview).Hash -eq (Get-FileHash -LiteralPath $green.artifacts.preview).Hash) {
     throw 'Expected two distinct player colors on the same static bind pose.'
 }

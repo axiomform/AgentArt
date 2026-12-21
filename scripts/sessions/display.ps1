@@ -61,6 +61,12 @@ switch ($Result.command) {
         }
         $triangles = $comparison.geometry.triangles
         "Triangles  $($triangles.a) -> $($triangles.b)"
+        $textures = $comparison.materials.textures
+        foreach ($kind in 'added','removed','changed') {
+            $names = $textures[$kind].psbase.Keys
+            if ($names.Count) { "Textures $kind  $($names -join ', ')" }
+        }
+        if ($textures.unknown.Count) { "Texture content unavailable  $($textures.unknown -join ', ')" }
         $Result.preview
         $Result.report
     }
