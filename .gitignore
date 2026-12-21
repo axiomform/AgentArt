@@ -1,0 +1,4 @@
+/Build/
+__pycache__/
+*.blend
+*.blend[0-9]*
